@@ -1,0 +1,1789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>KineticLab — Private 2D Animation Studio</title>
+<style>
+  :root {
+    --void: #070c09;
+    --bg: #0b110e;
+    --surface: #121a16;
+    --elevated: #19241e;
+    --high: #213028;
+    --line: #2a3d33;
+    --neon: #00ff88;
+    --lime: #9bff3b;
+    --cyan: #00e5ff;
+    --amber: #ffc145;
+    --rose: #ff4d6d;
+    --violet: #9d7bff;
+    --text: #edf6f1;
+    --muted: #99b2a4;
+    --dim: #5d7568;
+    --dark-on-neon: #04140b;
+    --radius: 12px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--void); color: var(--text);
+    font-family: var(--sans); overflow: hidden;
+  }
+  button, input, select, textarea { font-family: inherit; color: inherit; }
+  button { cursor: pointer; border: none; background: transparent; transition: 0.14s ease; }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  .mono { font-family: var(--mono); }
+
+  /* Scrollbars */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 99px; }
+
+  /* PIN LOCK OVERLAY */
+  #pinOverlay {
+    position: fixed; inset: 0; z-index: 1000;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 35%, #0e2418 0%, #070c09 70%);
+    padding: 20px;
+  }
+  #pinOverlay.hidden { display: none; }
+  .pin-card {
+    width: 100%; max-width: 360px; text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 14px;
+  }
+  .pin-logo {
+    width: 72px; height: 72px; border-radius: 20px;
+    background: var(--void); border: 1.5px solid rgba(0,255,136,0.55);
+    display: grid; place-items: center;
+    box-shadow: 0 0 36px rgba(0,255,136,0.18);
+  }
+  .pin-brand { font-family: var(--mono); font-size: 11px; letter-spacing: 3px; color: var(--neon); }
+  .pin-title { font-size: 22px; font-weight: 700; margin: 0; }
+  .pin-sub { font-size: 12px; color: var(--muted); margin: 0; }
+  .pin-dots { display: flex; gap: 16px; margin: 10px 0 4px; }
+  .pin-dots.shake { animation: shake 0.3s linear; }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    20% { transform: translateX(-14px); }
+    40% { transform: translateX(14px); }
+    60% { transform: translateX(-9px); }
+    80% { transform: translateX(9px); }
+  }
+  .pin-dot {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--surface); border: 1.5px solid var(--line);
+    transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+  }
+  .pin-dot.filled { background: var(--neon); border-color: var(--neon); transform: scale(1.18); box-shadow: 0 0 12px rgba(0,255,136,0.5); }
+  .pin-dot.err { border-color: var(--rose); }
+  .pin-msg { min-height: 18px; font-size: 12px; color: var(--dim); }
+  .pin-msg.err { color: var(--rose); }
+  .keypad {
+    display: grid; grid-template-columns: repeat(3, 72px); gap: 14px;
+    justify-content: center; margin-top: 4px;
+  }
+  .key-btn {
+    width: 72px; height: 72px; border-radius: 50%;
+    background: var(--elevated); border: 1px solid var(--line);
+    font-family: var(--mono); font-size: 22px; font-weight: 600; color: var(--text);
+  }
+  .key-btn:hover { border-color: rgba(0,255,136,0.5); background: var(--high); }
+  .key-btn:active { transform: scale(0.94); background: rgba(0,255,136,0.16); }
+  .key-btn.special { background: transparent; border-color: transparent; font-size: 12px; color: var(--muted); }
+
+  /* STUDIO LAYOUT */
+  #app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+  .topbar {
+    height: 54px; flex-shrink: 0; background: var(--bg);
+    border-bottom: 1px solid rgba(42,61,51,0.7);
+    display: flex; align-items: center; gap: 6px; padding: 0 10px;
+  }
+  .pill {
+    height: 36px; padding: 0 10px; border-radius: 10px;
+    background: var(--elevated); border: 1px solid var(--line);
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
+    white-space: nowrap;
+  }
+  .pill:hover { border-color: rgba(0,255,136,0.5); }
+  .pill.neon { background: rgba(0,255,136,0.12); border-color: rgba(0,255,136,0.5); color: var(--neon); }
+  .pill.cta { background: var(--neon); border-color: var(--neon); color: var(--dark-on-neon); font-weight: 700; }
+  .pill.cta:hover { filter: brightness(1.08); }
+  .pill.icon-only { width: 36px; padding: 0; justify-content: center; }
+  .project-pill { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  .spacer { flex: 1; }
+
+  .workspace { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+  .stage-col { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--void); }
+  .stage-wrap {
+    flex: 1; min-height: 0; position: relative;
+    display: flex; align-items: center; justify-content: center; padding: 14px;
+    background: radial-gradient(circle at 50% 50%, #101b15 0%, #070c09 80%);
+  }
+  .stage-frame {
+    position: relative; border-radius: 14px; overflow: hidden;
+    border: 1px solid var(--line);
+    box-shadow: 0 18px 60px rgba(0,0,0,0.6), 0 0 28px rgba(0,255,136,0.08);
+    max-width: 100%; max-height: 100%;
+    display: flex;
+  }
+  .stage-frame.doodle-on { border: 2px solid var(--cyan); }
+  #stageCanvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  .stage-frame.doodle-on #stageCanvas { cursor: crosshair; }
+  .hud-badges {
+    position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; z-index: 5; pointer-events: none;
+  }
+  .hud-badge {
+    pointer-events: auto;
+    padding: 4px 8px; border-radius: 8px; font-family: var(--mono); font-size: 10px;
+    background: rgba(7,12,9,0.82); border: 1px solid rgba(0,255,136,0.5); color: var(--neon);
+    cursor: pointer;
+  }
+  .hud-badge.cyan { border-color: var(--cyan); color: var(--cyan); }
+
+  /* TRANSPORT */
+  .transport {
+    height: 52px; flex-shrink: 0; background: var(--bg);
+    border-top: 1px solid rgba(42,61,51,0.5);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 12px; gap: 8px;
+  }
+  .transport-group { display: flex; align-items: center; gap: 6px; }
+  .play-btn {
+    width: 40px; height: 40px; border-radius: 50%;
+    background: var(--neon); color: var(--dark-on-neon);
+    display: grid; place-items: center; font-size: 16px; font-weight: 900;
+  }
+  .timecode { font-family: var(--mono); font-size: 12px; color: var(--neon); min-width: 58px; text-align: right; }
+
+  /* TIMELINE */
+  .timeline-box {
+    flex-shrink: 0; background: var(--bg);
+    border-top: 1px solid rgba(42,61,51,0.7);
+    padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .tl-head { display: flex; align-items: center; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--dim); }
+  .tl-track {
+    position: relative; height: 64px; border-radius: 10px;
+    background: var(--surface); border: 1px solid var(--line);
+    overflow: hidden; cursor: pointer; user-select: none;
+    display: flex; flex-direction: column;
+  }
+  .tl-scenes { flex: 1; display: flex; gap: 3px; padding: 3px; min-height: 0; }
+  .tl-scene {
+    border-radius: 7px; border: 1px solid var(--line); padding: 4px 7px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    overflow: hidden; min-width: 42px; cursor: pointer;
+  }
+  .tl-scene.active { border: 1.6px solid var(--neon); }
+  .tl-scene-name { font-family: var(--mono); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tl-scene.active .tl-scene-name { color: var(--neon); }
+  .tl-scene-meta { font-family: var(--mono); font-size: 9px; color: var(--muted); display: flex; justify-content: space-between; }
+  .tl-kf-strip { height: 18px; position: relative; background: rgba(25,36,30,0.85); display: flex; align-items: center; padding: 0 6px; font-family: var(--mono); font-size: 9px; color: var(--amber); overflow: hidden; }
+  .kf-diamond {
+    position: absolute; top: 50%; width: 8px; height: 8px;
+    background: var(--amber); transform: translate(-50%, -50%) rotate(45deg);
+    pointer-events: none;
+  }
+  .playhead {
+    position: absolute; top: 0; bottom: 0; width: 2px; background: var(--neon);
+    pointer-events: none; z-index: 4;
+  }
+  .playhead::before {
+    content: ""; position: absolute; top: 0; left: -5px;
+    border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid var(--neon);
+  }
+  .audio-bars { position: absolute; inset: 0; display: flex; align-items: center; gap: 2px; padding: 0 2px; opacity: 0.32; pointer-events: none; }
+  .audio-bar { flex: 1; background: var(--cyan); border-radius: 2px; }
+
+  /* INSPECTOR */
+  .inspector {
+    width: 320px; flex-shrink: 0; background: var(--surface);
+    border-left: 1px solid rgba(42,61,51,0.7);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .tabs {
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    background: var(--bg); border-bottom: 1px solid rgba(42,61,51,0.7); flex-shrink: 0;
+  }
+  .tab {
+    height: 46px; font-family: var(--mono); font-size: 10px; color: var(--dim);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    border-bottom: 2px solid transparent;
+  }
+  .tab.active { color: var(--neon); border-bottom-color: var(--neon); }
+  .insp-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .sec-label { font-family: var(--mono); font-size: 10px; color: var(--dim); letter-spacing: 0.6px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    padding: 7px 10px; border-radius: 9px; font-family: var(--mono); font-size: 11px;
+    background: var(--elevated); border: 1px solid var(--line); color: var(--text);
+  }
+  .chip:hover { border-color: rgba(0,255,136,0.5); }
+  .chip.active { background: rgba(0,255,136,0.18); border-color: var(--neon); color: var(--neon); }
+  .chip.amber.active, .chip.amber-text { color: var(--amber); }
+  .chip.cyan.active { background: rgba(0,229,255,0.18); border-color: var(--cyan); color: var(--cyan); }
+  .chip.danger { color: var(--rose); border-color: rgba(255,77,109,0.4); }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .swatch { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); cursor: pointer; }
+  .swatch.active { border-color: #fff; transform: scale(1.12); }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .field label span { color: var(--neon); }
+  .text-in, select.text-in, textarea.text-in {
+    width: 100%; background: var(--elevated); border: 1px solid var(--line);
+    border-radius: 9px; padding: 8px 10px; font-size: 12px; color: var(--text); outline: none;
+  }
+  .text-in:focus { border-color: var(--neon); }
+  input[type="range"] { width: 100%; accent-color: var(--neon); height: 20px; }
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .btn-full {
+    width: 100%; height: 40px; border-radius: 10px; font-size: 12px; font-weight: 700;
+    background: var(--elevated); border: 1px solid var(--line); color: var(--text);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn-full.neon { background: rgba(0,255,136,0.14); border-color: rgba(0,255,136,0.6); color: var(--neon); }
+  .btn-full.cta { background: var(--neon); border-color: var(--neon); color: var(--dark-on-neon); }
+  .btn-full.danger { color: var(--rose); border-color: rgba(255,77,109,0.5); }
+
+  /* MODALS */
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,0.72);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+    backdrop-filter: blur(4px);
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    width: 100%; max-width: 440px; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 16px; padding: 18px;
+    display: flex; flex-direction: column; gap: 12px; max-height: 90vh; overflow-y: auto;
+  }
+  .modal h3 { margin: 0; font-size: 17px; display: flex; align-items: center; justify-content: space-between; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+  .progress-wrap { width: 100%; height: 8px; background: var(--high); border-radius: 99px; overflow: hidden; }
+  .progress-bar { height: 100%; width: 0%; background: var(--neon); transition: width 0.08s linear; }
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: var(--elevated); border: 1px solid var(--neon); color: var(--neon);
+    padding: 8px 16px; border-radius: 99px; font-size: 12px; font-family: var(--mono);
+    z-index: 1200; opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+  }
+  .toast.show { opacity: 1; }
+  .proj-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px; border-radius: 10px; background: var(--elevated); border: 1px solid var(--line);
+    cursor: pointer;
+  }
+  .proj-item.active { border-color: var(--neon); background: rgba(0,255,136,0.1); }
+
+  /* MOBILE RESPONSIVE */
+  @media (max-width: 820px) {
+    .workspace { flex-direction: column; }
+    .inspector { width: 100%; height: 245px; border-left: none; border-top: 1px solid var(--line); }
+    .project-pill { max-width: 118px; }
+    .hide-sm { display: none; }
+    .stage-wrap { padding: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- PIN LOCK -->
+<div id="pinOverlay">
+  <div class="pin-card">
+    <div class="pin-logo">
+      <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+        <path d="M20 4L35 20L20 36L5 20L20 4Z" stroke="#00ff88" stroke-width="2.6" fill="rgba(0,255,136,0.14)"/>
+        <path d="M16 13L28 20L16 27V13Z" fill="#00ff88"/>
+      </svg>
+    </div>
+    <div class="pin-brand">KINETICLAB</div>
+    <h2 class="pin-title" id="pinTitle">Create Private PIN</h2>
+    <p class="pin-sub" id="pinSub">Local salted SHA-256 hash • Zero cloud</p>
+    <div class="pin-dots" id="pinDots">
+      <div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div>
+    </div>
+    <div class="pin-msg" id="pinMsg">Device-only private storage</div>
+    <div class="keypad" id="keypad"></div>
+    <button class="pill" id="pinCancelBtn" style="display:none;margin-top:6px;">Cancel</button>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+  <header class="topbar">
+    <button class="pill project-pill" id="projectsBtn">📁 <span id="projTitleLbl">Neon Intro</span></button>
+    <button class="pill neon hide-sm" id="ratioTopBtn">📐 <span id="ratioLbl">9:16</span></button>
+    <div class="spacer"></div>
+    <button class="pill neon" id="scriptBtn" title="Quick Storyboard Generator">✨ <span class="hide-sm">Prompt</span></button>
+    <button class="pill icon-only" id="settingsBtn" title="Settings">⚙️</button>
+    <button class="pill icon-only" id="lockBtn" title="Lock Studio">🔒</button>
+    <button class="pill cta" id="exportBtn">🎬 EXPORT</button>
+  </header>
+
+  <main class="workspace">
+    <section class="stage-col">
+      <div class="stage-wrap">
+        <div class="stage-frame" id="stageFrame">
+          <canvas id="stageCanvas"></canvas>
+          <div class="hud-badges">
+            <button class="hud-badge" id="stageRatioBadge">9:16 • 720×1280</button>
+            <div class="hud-badge cyan" id="doodleBadge" style="display:none;">● DRAW ON STAGE</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="transport">
+        <div class="transport-group">
+          <button class="pill icon-only" id="undoBtn" title="Undo">↩</button>
+          <button class="pill icon-only" id="redoBtn" title="Redo">↪</button>
+        </div>
+        <div class="transport-group">
+          <button class="pill icon-only" id="prevKfBtn" title="Prev Keyframe">⏮</button>
+          <button class="play-btn" id="playBtn" title="Play / Pause">▶</button>
+          <button class="pill icon-only" id="nextKfBtn" title="Next Keyframe">⏭</button>
+        </div>
+        <div class="transport-group">
+          <span class="timecode" id="timecodeLbl">0:00.0</span>
+          <button class="pill icon-only" id="addKfBtn" title="Add Keyframe" style="color:var(--amber);">◆</button>
+        </div>
+      </div>
+
+      <div class="timeline-box">
+        <div class="tl-head">
+          <span id="tlMeta">TIMELINE • 2 SCENES • 0:07.5</span>
+          <button class="pill neon" id="addSceneBtn" style="height:26px;font-size:10px;padding:0 8px;">+ SCENE</button>
+        </div>
+        <div class="tl-track" id="tlTrack">
+          <div class="tl-scenes" id="tlScenes"></div>
+          <div class="tl-kf-strip" id="tlKfStrip">
+            <div class="audio-bars" id="audioBars"></div>
+            <span id="tlStripLbl" style="position:relative;z-index:2;"></span>
+          </div>
+          <div class="playhead" id="playhead"></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="inspector">
+      <nav class="tabs" id="inspectorTabs">
+        <button class="tab" data-tab="scene">🎞<span>Scene</span></button>
+        <button class="tab active" data-tab="add">➕<span>Add</span></button>
+        <button class="tab" data-tab="layer">📚<span>Layer</span></button>
+        <button class="tab" data-tab="camera">🎥<span>Camera</span></button>
+        <button class="tab" data-tab="audio">🎵<span>Audio</span></button>
+      </nav>
+      <div class="insp-body" id="inspBody"></div>
+    </aside>
+  </main>
+</div>
+
+<!-- Hidden File Inputs -->
+<input type="file" id="imgFileInput" accept="image/*" hidden />
+<input type="file" id="audioFileInput" accept="audio/*" hidden />
+<input type="file" id="jsonFileInput" accept="application/json,.json" hidden />
+
+<!-- MODALS -->
+<div class="modal-bg" id="sizeModal">
+  <div class="modal">
+    <h3>Canvas Size <button class="pill icon-only" onclick="closeModal('sizeModal')">✕</button></h3>
+    <div class="grid-3">
+      <button class="chip" data-preset="VERTICAL">9:16<br><small>720×1280</small></button>
+      <button class="chip" data-preset="LANDSCAPE">16:9<br><small>1280×720</small></button>
+      <button class="chip" data-preset="SQUARE">1:1<br><small>1080×1080</small></button>
+    </div>
+    <div class="grid-2">
+      <div class="field"><label>Width</label><input class="text-in mono" id="customW" type="number" min="320" max="1920" value="720" /></div>
+      <div class="field"><label>Height</label><input class="text-in mono" id="customH" type="number" min="320" max="1920" value="1280" /></div>
+    </div>
+    <div class="modal-actions">
+      <button class="pill" onclick="closeModal('sizeModal')">Cancel</button>
+      <button class="pill cta" id="applySizeBtn">Apply</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="projectsModal">
+  <div class="modal">
+    <h3>Projects & .JSON <button class="pill icon-only" onclick="closeModal('projectsModal')">✕</button></h3>
+    <div class="grid-2">
+      <button class="btn-full neon" id="exportJsonBtn">💾 Save .json</button>
+      <button class="btn-full" id="importJsonBtn" style="color:var(--cyan);border-color:rgba(0,229,255,0.4);">📂 Load .json</button>
+    </div>
+    <div class="row-between">
+      <input class="text-in" id="newProjName" placeholder="New project title…" />
+      <button class="pill cta" id="createProjBtn">+ New</button>
+    </div>
+    <div id="projectsList" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;"></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="exportModal">
+  <div class="modal">
+    <h3>Export .WEBM Video <button class="pill icon-only" id="exportCloseX">✕</button></h3>
+    <div id="exportIdleView" style="display:flex;flex-direction:column;gap:10px;">
+      <p style="margin:0;font-size:12px;color:var(--muted);">Renders straight in your browser using MediaRecorder (zero backend, zero cost). Local audio is mixed automatically if attached.</p>
+      <div class="grid-2">
+        <div class="field"><label>FPS</label>
+          <select class="text-in mono" id="expFps"><option value="24">24 FPS</option><option value="30" selected>30 FPS</option></select>
+        </div>
+        <div class="field"><label>Quality</label>
+          <select class="text-in mono" id="expScale"><option value="0.5">Draft (0.5×)</option><option value="0.75" selected>HD (0.75×)</option><option value="1">Full (1×)</option></select>
+        </div>
+      </div>
+      <div class="sec-label" id="expInfoLbl"></div>
+      <button class="btn-full cta" id="startExportBtn">Render & Download .webm</button>
+    </div>
+    <div id="exportProgView" style="display:none;flex-direction:column;gap:10px;">
+      <div class="sec-label" id="expStatusLbl" style="color:var(--neon);">Recording frames…</div>
+      <div class="progress-wrap"><div class="progress-bar" id="expProgBar"></div></div>
+      <button class="btn-full danger" id="cancelExportBtn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="scriptModal">
+  <div class="modal">
+    <h3>Prompt Storyboard <button class="pill icon-only" onclick="closeModal('scriptModal')">✕</button></h3>
+    <p style="margin:0;font-size:11px;color:var(--muted);">Offline local generator (zero APIs or backend): type a concept and it builds a multi-scene animated storyboard with characters, captions, keyframes, and camera moves you can customize.</p>
+    <textarea class="text-in" id="promptInput" rows="3" placeholder="e.g. Cyber bot hype intro with neon rings and glitch drop"></textarea>
+    <div class="grid-2">
+      <div class="field"><label>Mood</label>
+        <select class="text-in" id="promptMood">
+          <option value="cyber">Neon Cyber</option>
+          <option value="space">Cyan Space</option>
+          <option value="arcade">Retro Arcade</option>
+          <option value="fire">High Energy</option>
+        </select>
+      </div>
+      <div class="field"><label>Scenes</label>
+        <select class="text-in" id="promptScenes"><option value="2">2 Scenes</option><option value="3" selected>3 Scenes</option><option value="4">4 Scenes</option></select>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="pill" onclick="closeModal('scriptModal')">Cancel</button>
+      <button class="pill cta" id="buildPromptBtn">✨ Build Video</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="settingsModal">
+  <div class="modal">
+    <h3>Studio Settings <button class="pill icon-only" onclick="closeModal('settingsModal')">✕</button></h3>
+    <div class="field"><label>Project Title</label><input class="text-in" id="setTitleIn" /></div>
+    <div class="row-between">
+      <div><div style="font-size:13px;">Auto-Keyframe</div><div style="font-size:11px;color:var(--dim);">Dragging sets keyframes automatically</div></div>
+      <input type="checkbox" id="setAutoKf" style="width:20px;height:20px;accent-color:var(--neon);" />
+    </div>
+    <div class="row-between">
+      <div><div style="font-size:13px;">Safe Guides</div><div style="font-size:11px;color:var(--dim);">Rule-of-thirds overlay while paused</div></div>
+      <input type="checkbox" id="setGuides" style="width:20px;height:20px;accent-color:var(--neon);" />
+    </div>
+    <button class="btn-full neon" id="changePinBtn">🔒 Change Private PIN</button>
+    <div class="modal-actions">
+      <button class="pill cta" id="saveSettingsBtn">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  const SWATCHES = ["#00ff88","#9bff3b","#00e5ff","#ffffff","#ffc145","#ff4d6d","#9d7bff","#14211b"];
+  const BG_PRESETS = [
+    ["#0e1d16","#050907"], ["#101926","#06090f"], ["#211226","#09050b"],
+    ["#261710","#0b0604"], ["#1b1f1d","#0b0d0c"], ["#0a291d","#020b08"]
+  ];
+  const CHAR_KINDS = ["BOT","HERO","CAT","GHOST"];
+  const CHAR_POSES = ["IDLE","WAVE","WALK","BOUNCE","TALK"];
+  const SHAPE_KINDS = ["CIRCLE","RECT","STAR","TRIANGLE","BUBBLE","ARROW","RING"];
+  const CAPTION_STYLES = ["WORD_POP","TYPEWRITER","BOUNCE_IN","SLIDE_UP","NEON_GLOW","GLITCH"];
+  const TRANSITIONS = ["NONE","FADE","SLIDE_LEFT","SLIDE_UP","ZOOM_CUT","FLASH_NEON"];
+  const EASINGS = ["LINEAR","EASE_IN","EASE_OUT","EASE_IN_OUT","BOUNCE"];
+  const PRESETS = {
+    VERTICAL: { label: "9:16", w: 720, h: 1280 },
+    LANDSCAPE: { label: "16:9", w: 1280, h: 720 },
+    SQUARE: { label: "1:1", w: 1080, h: 1080 }
+  };
+
+  const STORE_KEY = "kineticlab_projects_v1";
+  const PIN_KEY = "kineticlab_pin_v1";
+  const PREF_KEY = "kineticlab_prefs_v1";
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const fmtTime = (s) => {
+    const c = Math.max(0, s);
+    const ms = Math.round(c * 1000);
+    const m = Math.floor(ms / 60000);
+    const sec = Math.floor((ms % 60000) / 1000);
+    const t = Math.floor((ms % 1000) / 100);
+    return `${m}:${String(sec).padStart(2,"0")}.${t}`;
+  };
+
+  let toastTimer = null;
+  function toast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg; el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+  }
+  window.closeModal = (id) => document.getElementById(id).classList.remove("open");
+  function openModal(id) { document.getElementById(id).classList.add("open"); }
+
+  // ---- PIN VAULT ----
+  async function sha256(str) {
+    if (window.crypto && crypto.subtle) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,"0")).join("");
+    }
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(16);
+  }
+  const getPinRecord = () => { try { return JSON.parse(localStorage.getItem(PIN_KEY)); } catch { return null; } };
+  let pinMode = getPinRecord() ? "UNLOCK" : "CREATE";
+  let pinDigits = "", pendingPin = "";
+
+  function renderPinUI(errMsg = "") {
+    const title = document.getElementById("pinTitle");
+    const sub = document.getElementById("pinSub");
+    const msg = document.getElementById("pinMsg");
+    const dots = document.querySelectorAll(".pin-dot");
+    const cancel = document.getElementById("pinCancelBtn");
+    const titles = {
+      CREATE: ["Create Private PIN", "Choose a 4-digit PIN for your studio"],
+      CONFIRM: ["Confirm Your PIN", "Re-enter to seal your private vault"],
+      UNLOCK: ["Unlock Studio", "Local salted SHA-256 hash • Zero cloud"],
+      CHANGE_OLD: ["Enter Current PIN", "Verify to change your PIN"],
+      CHANGE_NEW: ["Enter New PIN", "Choose a new 4-digit PIN"],
+      CHANGE_CONFIRM: ["Confirm New PIN", "Re-enter your new PIN"]
+    };
+    [title.textContent, sub.textContent] = titles[pinMode];
+    cancel.style.display = pinMode.startsWith("CHANGE_") ? "inline-flex" : "none";
+    dots.forEach((d, i) => {
+      d.classList.toggle("filled", i < pinDigits.length);
+      d.classList.toggle("err", !!errMsg);
+    });
+    msg.textContent = errMsg || "Zero backend • Device-only storage";
+    msg.classList.toggle("err", !!errMsg);
+  }
+
+  function shakePin(errMsg) {
+    renderPinUI(errMsg);
+    const d = document.getElementById("pinDots");
+    d.classList.remove("shake"); void d.offsetWidth; d.classList.add("shake");
+    setTimeout(() => { pinDigits = ""; renderPinUI(errMsg); }, 280);
+  }
+
+  async function submitPin(pin) {
+    const rec = getPinRecord();
+    if (pinMode === "CREATE") { pendingPin = pin; pinMode = "CONFIRM"; pinDigits = ""; renderPinUI(); }
+    else if (pinMode === "CONFIRM") {
+      if (pin === pendingPin) {
+        const salt = uid() + uid();
+        const hash = await sha256(salt + ":" + pin);
+        localStorage.setItem(PIN_KEY, JSON.stringify({ salt, hash }));
+        pinDigits = ""; document.getElementById("pinOverlay").classList.add("hidden"); toast("Private PIN created");
+      } else { pendingPin = ""; pinMode = "CREATE"; shakePin("PINs didn't match"); }
+    } else if (pinMode === "UNLOCK") {
+      const attempt = rec ? await sha256(rec.salt + ":" + pin) : "";
+      if (rec && attempt === rec.hash) {
+        pinDigits = ""; document.getElementById("pinOverlay").classList.add("hidden");
+      } else shakePin("Incorrect PIN");
+    } else if (pinMode === "CHANGE_OLD") {
+      const attempt = rec ? await sha256(rec.salt + ":" + pin) : "";
+      if (rec && attempt === rec.hash) { pinMode = "CHANGE_NEW"; pinDigits = ""; renderPinUI(); }
+      else shakePin("Wrong current PIN");
+    } else if (pinMode === "CHANGE_NEW") { pendingPin = pin; pinMode = "CHANGE_CONFIRM"; pinDigits = ""; renderPinUI(); }
+    else if (pinMode === "CHANGE_CONFIRM") {
+      if (pin === pendingPin) {
+        const salt = uid() + uid();
+        const hash = await sha256(salt + ":" + pin);
+        localStorage.setItem(PIN_KEY, JSON.stringify({ salt, hash }));
+        pinDigits = ""; document.getElementById("pinOverlay").classList.add("hidden"); toast("PIN updated");
+      } else { pendingPin = ""; pinMode = "CHANGE_NEW"; shakePin("PINs didn't match"); }
+    }
+  }
+
+  function buildKeypad() {
+    const kp = document.getElementById("keypad");
+    ["1","2","3","4","5","6","7","8","9","CLR","0","⌫"].forEach(k => {
+      const b = document.createElement("button");
+      b.className = "key-btn" + (k === "CLR" || k === "⌫" ? " special" : "");
+      b.textContent = k;
+      b.onclick = () => {
+        if (k === "CLR") pinDigits = "";
+        else if (k === "⌫") pinDigits = pinDigits.slice(0,-1);
+        else if (pinDigits.length < 4) pinDigits += k;
+        renderPinUI();
+        if (pinDigits.length === 4) setTimeout(() => submitPin(pinDigits), 80);
+      };
+      kp.appendChild(b);
+    });
+    document.addEventListener("keydown", e => {
+      if (document.getElementById("pinOverlay").classList.contains("hidden")) return;
+      if (/^[0-9]$/.test(e.key) && pinDigits.length < 4) {
+        pinDigits += e.key; renderPinUI();
+        if (pinDigits.length === 4) setTimeout(() => submitPin(pinDigits), 80);
+      } else if (e.key === "Backspace") { pinDigits = pinDigits.slice(0,-1); renderPinUI(); }
+    });
+  }
+  document.getElementById("pinCancelBtn").onclick = () => {
+    pinDigits = ""; document.getElementById("pinOverlay").classList.add("hidden");
+  };
+
+  // ---- STARTER PROJECT ----
+  function createStarterProject() {
+    return {
+      id: uid(), title: "Neon Intro", updatedAt: Date.now(),
+      preset: "VERTICAL", width: 720, height: 1280, fps: 30,
+      audio: null,
+      scenes: [
+        {
+          id: uid(), name: "Neon Intro", duration: 4.0, bg1: "#0e1d16", bg2: "#050907",
+          showGrid: true, transitionIn: "FADE", transDur: 0.45,
+          camera: { zoomStart: 1.0, zoomEnd: 1.16, panX: 0, panY: -0.02, shake: 0.08 },
+          layers: [
+            { id: uid(), name: "Pulse Ring", type: "SHAPE", shapeKind: "RING", color: "#00ff88", glow: true, visible: true, locked: false, start: 0, end: 4,
+              keyframes: [{ id: uid(), t: 0, x: 0.5, y: 0.44, scale: 0.55, rot: 0, opacity: 0.3, easing: "EASE_IN_OUT" }, { id: uid(), t: 2, x: 0.5, y: 0.44, scale: 1.65, rot: 90, opacity: 0.88, easing: "EASE_OUT" }, { id: uid(), t: 4, x: 0.5, y: 0.44, scale: 2.0, rot: 180, opacity: 0.2, easing: "EASE_IN_OUT" }] },
+            { id: uid(), name: "Spark Star", type: "SHAPE", shapeKind: "STAR", color: "#9bff3b", glow: true, visible: true, locked: false, start: 0.2, end: 4,
+              keyframes: [{ id: uid(), t: 0.2, x: 0.22, y: 0.28, scale: 0.2, rot: -45, opacity: 0, easing: "LINEAR" }, { id: uid(), t: 1.0, x: 0.24, y: 0.26, scale: 0.65, rot: 20, opacity: 1, easing: "BOUNCE" }, { id: uid(), t: 3.8, x: 0.20, y: 0.23, scale: 0.55, rot: 160, opacity: 0.85, easing: "EASE_IN_OUT" }] },
+            { id: uid(), name: "Cyber Bot", type: "CHARACTER", charKind: "BOT", charPose: "WAVE", color: "#00ff88", glow: true, visible: true, locked: false, start: 0, end: 4,
+              keyframes: [{ id: uid(), t: 0, x: 0.5, y: 0.68, scale: 0.65, rot: 0, opacity: 0, easing: "LINEAR" }, { id: uid(), t: 0.7, x: 0.5, y: 0.47, scale: 1.08, rot: 0, opacity: 1, easing: "BOUNCE" }, { id: uid(), t: 3.0, x: 0.52, y: 0.45, scale: 1.12, rot: 4, opacity: 1, easing: "EASE_IN_OUT" }] },
+            { id: uid(), name: "Hero Caption", type: "CAPTION", text: "FRAME BY FRAME", capStyle: "WORD_POP", pillBg: true, color: "#00ff88", glow: true, visible: true, locked: false, start: 0.35, end: 4,
+              keyframes: [{ id: uid(), t: 0.35, x: 0.5, y: 0.76, scale: 0.85, rot: 0, opacity: 0, easing: "LINEAR" }, { id: uid(), t: 0.8, x: 0.5, y: 0.76, scale: 1, rot: 0, opacity: 1, easing: "BOUNCE" }] }
+          ]
+        },
+        {
+          id: uid(), name: "Action Drop", duration: 3.5, bg1: "#0c1814", bg2: "#040706",
+          showGrid: true, transitionIn: "SLIDE_LEFT", transDur: 0.45,
+          camera: { zoomStart: 1.2, zoomEnd: 1.0, panX: 0.04, panY: 0, shake: 0.32 },
+          layers: [
+            { id: uid(), name: "Wave Doodle", type: "DOODLE", color: "#00e5ff", glow: true, visible: true, locked: false, start: 0, end: 3.5,
+              doodles: [{ color: "#00e5ff", widthRatio: 0.014, pts: [{x:-0.28,y:0.05},{x:-0.14,y:-0.08},{x:0,y:0.04},{x:0.15,y:-0.07},{x:0.3,y:0.02}] }],
+              keyframes: [{ id: uid(), t: 0, x: 0.5, y: 0.32, scale: 1.1, rot: 0, opacity: 0.9, easing: "LINEAR" }, { id: uid(), t: 3.5, x: 0.5, y: 0.30, scale: 1.25, rot: -6, opacity: 0.95, easing: "EASE_IN_OUT" }] },
+            { id: uid(), name: "Runner Cat", type: "CHARACTER", charKind: "CAT", charPose: "BOUNCE", color: "#9bff3b", glow: true, visible: true, locked: false, start: 0, end: 3.5,
+              keyframes: [{ id: uid(), t: 0, x: 0.16, y: 0.52, scale: 0.92, rot: 0, opacity: 1, easing: "LINEAR" }, { id: uid(), t: 2.6, x: 0.82, y: 0.50, scale: 1.05, rot: 8, opacity: 1, easing: "EASE_IN_OUT" }] },
+            { id: uid(), name: "Drop Caption", type: "CAPTION", text: "PRIVATE • FREE • .WEBM", capStyle: "NEON_GLOW", pillBg: true, color: "#00ff88", glow: true, visible: true, locked: false, start: 0.25, end: 3.5,
+              keyframes: [{ id: uid(), t: 0.25, x: 0.5, y: 0.78, scale: 0.9, rot: 0, opacity: 0, easing: "LINEAR" }, { id: uid(), t: 0.7, x: 0.5, y: 0.78, scale: 1, rot: 0, opacity: 1, easing: "EASE_OUT" }] }
+          ]
+        }
+      ]
+    };
+  }
+
+  // ---- STATE ----
+  let projects = [];
+  try { projects = JSON.parse(localStorage.getItem(STORE_KEY) || "[]"); } catch { projects = []; }
+  if (!projects.length) { projects = [createStarterProject()]; saveProjects(); }
+  let prefs = { autoKf: true, guides: true };
+  try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY) || "{}")); } catch {}
+
+  let project = projects[0];
+  let selectedSceneId = project.scenes[0].id;
+  let selectedLayerId = project.scenes[0].layers[project.scenes[0].layers.length - 1]?.id || null;
+  let activeTab = "add";
+  let currentTime = 0;
+  let isPlaying = false;
+  let isDoodleMode = false;
+  let brushColor = "#00ff88";
+  let brushWidth = 0.014;
+  let undoStack = [], redoStack = [];
+  let audioEl = null;
+  let audioCtx = null, audioSrcNode = null, audioDest = null;
+  const imgCache = new Map();
+
+  function saveProjects() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(projects)); } catch {}
+  }
+  function pushUndo() {
+    undoStack.push(JSON.stringify(project));
+    if (undoStack.length > 25) undoStack.shift();
+    redoStack = [];
+  }
+  function touchProject() {
+    project.updatedAt = Date.now();
+    const i = projects.findIndex(p => p.id === project.id);
+    if (i >= 0) projects[i] = project; else projects.unshift(project);
+    saveProjects();
+  }
+  const totalDur = () => Math.max(0.5, project.scenes.reduce((a, s) => a + s.duration, 0));
+  const sceneStart = (sid) => {
+    let acc = 0;
+    for (const s of project.scenes) { if (s.id === sid) return acc; acc += s.duration; }
+    return 0;
+  };
+  const sceneAt = (gt) => {
+    const t = clamp(gt, 0, totalDur());
+    let acc = 0;
+    for (let i = 0; i < project.scenes.length; i++) {
+      const s = project.scenes[i];
+      if (t < acc + s.duration || i === project.scenes.length - 1) {
+        return { idx: i, scene: s, prev: i > 0 ? project.scenes[i-1] : null, start: acc, localT: clamp(t - acc, 0, s.duration) };
+      }
+      acc += s.duration;
+    }
+    return null;
+  };
+  const activeScene = () => project.scenes.find(s => s.id === selectedSceneId) || project.scenes[0];
+  const activeLayer = () => activeScene()?.layers.find(l => l.id === selectedLayerId) || null;
+  const localTime = () => clamp(currentTime - sceneStart(selectedSceneId), 0, activeScene()?.duration || 1);
+
+  // ---- MATH ----
+  function applyEasing(tRaw, e) {
+    const t = clamp(tRaw, 0, 1);
+    if (e === "LINEAR") return t;
+    if (e === "EASE_IN") return t*t*t;
+    if (e === "EASE_OUT") return 1 - Math.pow(1 - t, 3);
+    if (e === "BOUNCE") {
+      const n1 = 7.5625, d1 = 2.75;
+      if (t < 1/d1) return n1*t*t;
+      if (t < 2/d1) { const x = t - 1.5/d1; return n1*x*x + 0.75; }
+      if (t < 2.5/d1) { const x = t - 2.25/d1; return n1*x*x + 0.9375; }
+      const x = t - 2.625/d1; return n1*x*x + 0.984375;
+    }
+    return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3)/2;
+  }
+
+  function evalPose(layer, lt) {
+    const kfs = [...(layer.keyframes || [])].sort((a,b) => a.t - b.t);
+    if (!kfs.length) return { x: 0.5, y: 0.5, scale: 1, rot: 0, opacity: 1 };
+    if (kfs.length === 1 || lt <= kfs[0].t) return kfs[0];
+    if (lt >= kfs[kfs.length-1].t) return kfs[kfs.length-1];
+    for (let i = 0; i < kfs.length - 1; i++) {
+      const a = kfs[i], b = kfs[i+1];
+      if (lt >= a.t && lt <= b.t) {
+        const p = applyEasing((lt - a.t) / Math.max(0.0001, b.t - a.t), b.easing);
+        return { x: lerp(a.x, b.x, p), y: lerp(a.y, b.y, p), scale: lerp(a.scale, b.scale, p), rot: lerp(a.rot, b.rot, p), opacity: clamp(lerp(a.opacity, b.opacity, p), 0, 1) };
+      }
+    }
+    return kfs[0];
+  }
+
+  function upsertKf(layer, t, pose, easing = "EASE_IN_OUT") {
+    const idx = layer.keyframes.findIndex(k => Math.abs(k.t - t) <= 0.08);
+    if (idx >= 0) {
+      layer.keyframes[idx] = { ...layer.keyframes[idx], x: pose.x, y: pose.y, scale: pose.scale, rot: pose.rot, opacity: pose.opacity, easing };
+    } else {
+      layer.keyframes.push({ id: uid(), t: Math.round(t * 100) / 100, x: pose.x, y: pose.y, scale: pose.scale, rot: pose.rot, opacity: pose.opacity, easing });
+    }
+    layer.keyframes.sort((a,b) => a.t - b.t);
+  }
+
+  // ---- CANVAS RENDERER ----
+  const stageCanvas = document.getElementById("stageCanvas");
+  const sctx = stageCanvas.getContext("2d");
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function renderFrame(ctx, w, h, proj, gt, selId, showBox) {
+    const win = sceneAt(gt); if (!win) return;
+    const { scene, prev, localT } = win;
+    const td = clamp(scene.transDur || 0.45, 0.15, scene.duration * 0.6);
+    const inTrans = prev && scene.transitionIn !== "NONE" && localT < td;
+    ctx.save();
+    ctx.clearRect(0, 0, w, h);
+    if (!inTrans) {
+      renderScene(ctx, w, h, scene, localT, selId, showBox);
+      ctx.restore(); return;
+    }
+    const p = applyEasing(localT / td, "EASE_IN_OUT");
+    if (scene.transitionIn === "FADE") {
+      renderScene(ctx, w, h, prev, prev.duration, null, false);
+      ctx.save(); ctx.globalAlpha = p;
+      renderScene(ctx, w, h, scene, localT, selId, showBox);
+      ctx.restore();
+    } else if (scene.transitionIn === "SLIDE_LEFT") {
+      ctx.save(); ctx.translate(-w * p, 0); renderScene(ctx, w, h, prev, prev.duration, null, false); ctx.restore();
+      ctx.save(); ctx.translate(w * (1 - p), 0); renderScene(ctx, w, h, scene, localT, selId, showBox); ctx.restore();
+    } else if (scene.transitionIn === "SLIDE_UP") {
+      ctx.save(); ctx.translate(0, -h * p); renderScene(ctx, w, h, prev, prev.duration, null, false); ctx.restore();
+      ctx.save(); ctx.translate(0, h * (1 - p)); renderScene(ctx, w, h, scene, localT, selId, showBox); ctx.restore();
+    } else if (scene.transitionIn === "ZOOM_CUT") {
+      ctx.save(); ctx.translate(w/2, h/2); ctx.scale(1 + p*0.35, 1 + p*0.35); ctx.translate(-w/2, -h/2);
+      renderScene(ctx, w, h, prev, prev.duration, null, false); ctx.restore();
+      ctx.save(); ctx.globalAlpha = p; ctx.translate(w/2, h/2); ctx.scale(0.75 + 0.25*p, 0.75 + 0.25*p); ctx.translate(-w/2, -h/2);
+      renderScene(ctx, w, h, scene, localT, selId, showBox); ctx.restore();
+    } else if (scene.transitionIn === "FLASH_NEON") {
+      if (p < 0.5) renderScene(ctx, w, h, prev, prev.duration, null, false);
+      else renderScene(ctx, w, h, scene, localT, selId, showBox);
+      ctx.fillStyle = `rgba(0,255,136,${(1 - Math.abs(p - 0.5)*2)*0.8})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.restore();
+  }
+
+  function renderScene(ctx, w, h, scene, lt, selId, showBox) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
+    const grad = ctx.createLinearGradient(0, 0, w * 0.4, h);
+    grad.addColorStop(0, scene.bg1); grad.addColorStop(1, scene.bg2);
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+
+    if (scene.showGrid) {
+      const step = Math.min(w, h) / 8;
+      ctx.strokeStyle = "rgba(0,255,136,0.10)"; ctx.lineWidth = Math.max(1, Math.min(w, h) * 0.002);
+      for (let x = step; x < w; x += step) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+      for (let y = step; y < h; y += step) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+    }
+
+    const cam = scene.camera;
+    const cp = applyEasing(lt / Math.max(0.1, scene.duration), "EASE_IN_OUT");
+    const zoom = lerp(cam.zoomStart, cam.zoomEnd, cp);
+    const sh = clamp(cam.shake || 0, 0, 1);
+    const shX = sh > 0 ? (Math.sin(lt*41.3)*0.6 + Math.cos(lt*73.7)*0.4) * sh * 0.025 : 0;
+    const shY = sh > 0 ? (Math.cos(lt*53.1)*0.6 + Math.sin(lt*89.2)*0.4) * sh * 0.025 : 0;
+    ctx.translate((lerp(0, cam.panX || 0, cp) + shX) * w, (lerp(0, cam.panY || 0, cp) + shY) * h);
+    ctx.translate(w/2, h/2); ctx.scale(zoom, zoom); ctx.translate(-w/2, -h/2);
+
+    const base = Math.min(w, h);
+    for (const l of scene.layers) {
+      if (!l.visible || lt < l.start || lt > l.end) continue;
+      const pose = evalPose(l, lt);
+      if (pose.opacity <= 0.005) continue;
+      ctx.save();
+      ctx.globalAlpha = pose.opacity;
+      ctx.translate(pose.x * w, pose.y * h);
+      ctx.rotate(pose.rot * Math.PI / 180);
+      ctx.scale(pose.scale, pose.scale);
+      ctx.shadowBlur = l.glow ? Math.min(16, base * 0.03) : 0;
+      ctx.shadowColor = l.color;
+
+      if (l.type === "SHAPE") drawShape(ctx, base * 0.16, l);
+      else if (l.type === "CHARACTER") drawChar(ctx, base * 0.28, l, lt);
+      else if (l.type === "DOODLE") drawDoodle(ctx, w, h, base, l);
+      else if (l.type === "IMAGE") drawImg(ctx, base * 0.42, l);
+      else if (l.type === "CAPTION") drawCaption(ctx, w, base, l, lt);
+
+      ctx.shadowBlur = 0;
+      if (showBox && l.id === selId) {
+        const bw = l.type === "CAPTION" ? base * 0.38 : base * 0.22;
+        const bh = l.type === "CAPTION" ? base * 0.12 : base * 0.22;
+        ctx.strokeStyle = "#00e5ff"; ctx.lineWidth = Math.max(2, base * 0.005);
+        roundRect(ctx, -bw, -bh, bw*2, bh*2, 10); ctx.stroke();
+        ctx.fillStyle = "#00ff88";
+        [[-bw,-bh],[bw,-bh],[-bw,bh],[bw,bh]].forEach(([hx,hy]) => {
+          ctx.beginPath(); ctx.arc(hx, hy, Math.max(5, base*0.013), 0, Math.PI*2); ctx.fill();
+        });
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawShape(ctx, r, l) {
+    ctx.fillStyle = l.color; ctx.strokeStyle = l.color; ctx.lineWidth = r * 0.16; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    if (l.shapeKind === "CIRCLE") { ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.fill(); }
+    else if (l.shapeKind === "RING") { ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.stroke(); }
+    else if (l.shapeKind === "RECT") { roundRect(ctx, -r*1.15, -r*0.72, r*2.3, r*1.44, r*0.24); ctx.fill(); }
+    else if (l.shapeKind === "TRIANGLE") { ctx.beginPath(); ctx.moveTo(0,-r); ctx.lineTo(r*0.95,r*0.8); ctx.lineTo(-r*0.95,r*0.8); ctx.closePath(); ctx.fill(); }
+    else if (l.shapeKind === "STAR") {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? r : r * 0.44;
+        const a = i * Math.PI / 5 - Math.PI / 2;
+        if (i === 0) ctx.moveTo(Math.cos(a)*rad, Math.sin(a)*rad); else ctx.lineTo(Math.cos(a)*rad, Math.sin(a)*rad);
+      }
+      ctx.closePath(); ctx.fill();
+    } else if (l.shapeKind === "BUBBLE") {
+      roundRect(ctx, -r*1.25, -r*0.78, r*2.5, r*1.34, r*0.3); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-r*0.25,r*0.5); ctx.lineTo(-r*0.52,r*0.95); ctx.lineTo(r*0.14,r*0.5); ctx.closePath(); ctx.fill();
+    } else if (l.shapeKind === "ARROW") {
+      ctx.beginPath();
+      ctx.moveTo(-r*1.1,-r*0.32); ctx.lineTo(r*0.25,-r*0.32); ctx.lineTo(r*0.25,-r*0.72);
+      ctx.lineTo(r*1.15,0); ctx.lineTo(r*0.25,r*0.72); ctx.lineTo(r*0.25,r*0.32); ctx.lineTo(-r*1.1,r*0.32);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+
+  function drawChar(ctx, s, l, t) {
+    const pose = l.charPose || "WAVE";
+    const by = pose === "BOUNCE" ? -Math.abs(Math.sin(t*7))*s*0.14 : pose === "WALK" ? -Math.abs(Math.sin(t*9))*s*0.08 : Math.sin(t*2.6)*s*0.03;
+    const arm = pose === "WAVE" ? (Math.sin(t*9)*35 - 115)*Math.PI/180 : pose === "WALK" ? Math.sin(t*9)*0.65 : Math.sin(t*3)*0.25 - 0.3;
+    const leg = pose === "WALK" ? Math.sin(t*9)*0.55 : 0;
+    const blink = (t*0.7 % 1) > 0.94;
+    ctx.save(); ctx.translate(0, by);
+    ctx.strokeStyle = l.color; ctx.fillStyle = l.color; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    if (l.charKind === "BOT") {
+      ctx.lineWidth = s*0.06; ctx.beginPath(); ctx.moveTo(0,-s*0.62); ctx.lineTo(0,-s*0.88); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0,-s*0.92,s*0.09,0,Math.PI*2); ctx.fill();
+      ctx.lineWidth = s*0.11;
+      [[-0.18, leg], [0.18, -leg]].forEach(([dx, rot]) => { ctx.save(); ctx.translate(s*dx, s*0.42); ctx.rotate(rot); ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(0,s*0.42); ctx.stroke(); ctx.restore(); });
+      ctx.save(); ctx.translate(-s*0.42,0); ctx.rotate(-arm*0.3+0.4); ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-s*0.28,s*0.26); ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.translate(s*0.42,0); ctx.rotate(arm); ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(s*0.34,s*0.12); ctx.stroke(); ctx.restore();
+      ctx.fillStyle = "#0a120e"; ctx.lineWidth = s*0.055;
+      roundRect(ctx, -s*0.4,-s*0.14,s*0.8,s*0.6,s*0.14); ctx.fill(); ctx.stroke();
+      roundRect(ctx, -s*0.46,-s*0.68,s*0.92,s*0.5,s*0.18); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = l.color;
+      const cw = s*(0.24 + 0.1*Math.abs(Math.sin(t*5)));
+      roundRect(ctx, -cw, s*0.1, cw*2, s*0.12, s*0.06); ctx.fill();
+      if (!blink) { ctx.beginPath(); ctx.arc(-s*0.18,-s*0.45,s*0.085,0,Math.PI*2); ctx.arc(s*0.18,-s*0.45,s*0.085,0,Math.PI*2); ctx.fill(); }
+      else { ctx.beginPath(); ctx.moveTo(-s*0.25,-s*0.45); ctx.lineTo(-s*0.1,-s*0.45); ctx.moveTo(s*0.1,-s*0.45); ctx.lineTo(s*0.25,-s*0.45); ctx.stroke(); }
+      if (pose === "TALK") { const mh = s*(0.04+0.05*Math.abs(Math.sin(t*14))); roundRect(ctx, -s*0.16,-s*0.31,s*0.32,mh,mh); ctx.fill(); }
+    } else if (l.charKind === "HERO") {
+      ctx.lineWidth = s*0.095; ctx.fillStyle = "#0a120e";
+      ctx.beginPath(); ctx.arc(0,-s*0.56,s*0.26,0,Math.PI*2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#eefff5"; ctx.beginPath(); ctx.arc(-s*0.08,-s*0.58,s*0.045,0,Math.PI*2); ctx.arc(s*0.09,-s*0.58,s*0.045,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0,-s*0.3); ctx.lineTo(0,s*0.26); ctx.stroke();
+      ctx.save(); ctx.translate(0,-s*0.16); ctx.rotate(-arm*0.3+0.6); ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-s*0.46,s*0.2); ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.translate(0,-s*0.16); ctx.rotate(arm); ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(s*0.48,0); ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.translate(0,s*0.26); ctx.rotate(leg+0.3); ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-s*0.18,s*0.58); ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.translate(0,s*0.26); ctx.rotate(-leg-0.3); ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(s*0.18,s*0.58); ctx.stroke(); ctx.restore();
+    } else if (l.charKind === "CAT") {
+      ctx.lineWidth = s*0.1; const wag = Math.sin(t*7)*s*0.18;
+      ctx.beginPath(); ctx.moveTo(-s*0.32,s*0.32); ctx.quadraticCurveTo(-s*0.85,s*0.18+wag,-s*0.72,-s*0.22+wag); ctx.stroke();
+      roundRect(ctx, -s*0.42,-s*0.12,s*0.84,s*0.68,s*0.34); ctx.fill();
+      ctx.beginPath(); ctx.arc(0,-s*0.28,s*0.38,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-s*0.34,-s*0.48); ctx.lineTo(-s*0.4,-s*0.86); ctx.lineTo(-s*0.08,-s*0.6); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(s*0.34,-s*0.48); ctx.lineTo(s*0.4,-s*0.86); ctx.lineTo(s*0.08,-s*0.6); ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0; ctx.fillStyle = "#0a120e";
+      if (!blink) { ctx.beginPath(); ctx.arc(-s*0.14,-s*0.3,s*0.068,0,Math.PI*2); ctx.arc(s*0.14,-s*0.3,s*0.068,0,Math.PI*2); ctx.fill(); }
+      ctx.fillStyle = l.color; const st = pose === "WALK" ? Math.sin(t*10)*s*0.09 : 0;
+      ctx.beginPath(); ctx.arc(-s*0.2+st,s*0.58,s*0.11,0,Math.PI*2); ctx.arc(s*0.2-st,s*0.58,s*0.11,0,Math.PI*2); ctx.fill();
+    } else {
+      const wv = Math.sin(t*6)*s*0.06;
+      ctx.beginPath(); ctx.moveTo(-s*0.48,s*0.46); ctx.lineTo(-s*0.48,-s*0.18);
+      ctx.bezierCurveTo(-s*0.48,-s*0.78,s*0.48,-s*0.78,s*0.48,-s*0.18); ctx.lineTo(s*0.48,s*0.46);
+      ctx.quadraticCurveTo(s*0.32,s*0.24+wv,s*0.16,s*0.48); ctx.quadraticCurveTo(0,s*0.26-wv,-s*0.16,s*0.48);
+      ctx.quadraticCurveTo(-s*0.32,s*0.24+wv,-s*0.48,s*0.46); ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0; ctx.fillStyle = "#0a120e";
+      ctx.beginPath(); ctx.arc(-s*0.16,-s*0.16,s*0.095,0,Math.PI*2); ctx.arc(s*0.16,-s*0.16,s*0.095,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = "#eefff5"; ctx.beginPath(); ctx.arc(-s*0.13,-s*0.19,s*0.035,0,Math.PI*2); ctx.arc(s*0.19,-s*0.19,s*0.035,0,Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawDoodle(ctx, w, h, base, l) {
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (const st of (l.doodles || [])) {
+      if (!st.pts || !st.pts.length) continue;
+      ctx.strokeStyle = st.color || l.color;
+      ctx.lineWidth = Math.max(3, (st.widthRatio || 0.012) * base);
+      ctx.beginPath();
+      st.pts.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x*w, p.y*h); else ctx.lineTo(p.x*w, p.y*h); });
+      ctx.stroke();
+    }
+  }
+
+  function drawImg(ctx, target, l) {
+    if (!l.src) return;
+    let img = imgCache.get(l.src);
+    if (!img) { img = new Image(); img.src = l.src; imgCache.set(l.src, img); }
+    if (!img.complete || !img.naturalWidth) return;
+    const r = img.naturalWidth / Math.max(1, img.naturalHeight);
+    const dw = r >= 1 ? target : target * r;
+    const dh = r >= 1 ? target / r : target;
+    ctx.drawImage(img, -dw/2, -dh/2, dw, dh);
+  }
+
+  function drawCaption(ctx, w, base, l, lt) {
+    const elapsed = Math.max(0, lt - l.start);
+    const raw = l.text || "CAPTION";
+    let fs = Math.max(16, (l.sizeRatio || 0.064) * base);
+    let txt = raw, sc = 1, oy = 0;
+    const st = l.capStyle || "WORD_POP";
+    if (st === "TYPEWRITER") txt = raw.slice(0, clamp(Math.floor(elapsed*14)+1, 1, raw.length));
+    else if (st === "WORD_POP") {
+      const words = raw.split(" ").filter(Boolean);
+      if (words.length) {
+        const idx = Math.min(words.length - 1, Math.floor(elapsed * 2.2));
+        txt = words.slice(0, idx + 1).join(" ");
+        sc = 1 + (1 - applyEasing((elapsed * 2.2 % 1) * 3, "EASE_OUT")) * 0.12;
+      }
+    } else if (st === "BOUNCE_IN") sc = 0.6 + 0.4 * applyEasing(elapsed / 0.65, "BOUNCE");
+    else if (st === "SLIDE_UP") oy = (1 - applyEasing(elapsed / 0.45, "EASE_OUT")) * fs * 1.4;
+    else if (st === "NEON_GLOW") ctx.shadowBlur = Math.min(18, fs * 0.45);
+
+    ctx.font = `800 ${fs}px Inter, system-ui, sans-serif`;
+    const mw = Math.max(1, ctx.measureText(txt).width);
+    if (mw > w * 0.88) { fs *= (w * 0.88) / mw; ctx.font = `800 ${fs}px Inter, system-ui, sans-serif`; }
+
+    ctx.save(); ctx.translate(0, oy); ctx.scale(sc, sc);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    if (l.pillBg) {
+      const pw = ctx.measureText(txt).width + fs * 0.9, ph = fs * 1.55;
+      ctx.shadowBlur = 0; ctx.fillStyle = "rgba(8,16,12,0.82)";
+      roundRect(ctx, -pw/2, -ph/2, pw, ph, ph*0.32); ctx.fill();
+      ctx.strokeStyle = l.color; ctx.globalAlpha *= 0.65; ctx.lineWidth = Math.max(2, fs*0.06); ctx.stroke();
+      ctx.globalAlpha /= 0.65;
+    }
+    if (st === "GLITCH") {
+      const j = Math.sin(elapsed * 45) * fs * 0.08;
+      ctx.fillStyle = "rgba(0,229,255,0.6)"; ctx.fillText(txt, j, 0);
+      ctx.fillStyle = "rgba(255,77,109,0.6)"; ctx.fillText(txt, -j, 0);
+    }
+    ctx.fillStyle = l.color;
+    if (l.glow) { ctx.shadowBlur = Math.min(16, fs*0.32); ctx.shadowColor = l.color; }
+    ctx.fillText(txt, 0, 1);
+    ctx.restore();
+  }
+
+  let liveDoodle = null;
+  function layoutStage() {
+    const wrap = stageCanvas.parentElement.parentElement;
+    const availW = Math.max(100, wrap.clientWidth - 28);
+    const availH = Math.max(100, wrap.clientHeight - 28);
+    const ratio = project.width / Math.max(1, project.height);
+    let fw = availW, fh = fw / ratio;
+    if (fh > availH) { fh = availH; fw = fh * ratio; }
+    const frame = document.getElementById("stageFrame");
+    frame.style.width = fw + "px"; frame.style.height = fh + "px";
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    stageCanvas.width = Math.round(fw * dpr); stageCanvas.height = Math.round(fh * dpr);
+    drawStage();
+  }
+
+  function drawStage() {
+    const w = stageCanvas.width, h = stageCanvas.height;
+    renderFrame(sctx, w, h, project, currentTime, selectedLayerId, !isPlaying && !isDoodleMode);
+    if (prefs.guides && !isPlaying) {
+      sctx.save(); sctx.strokeStyle = "rgba(255,255,255,0.16)"; sctx.lineWidth = 1;
+      for (const f of [1/3, 2/3]) {
+        sctx.beginPath(); sctx.moveTo(w*f,0); sctx.lineTo(w*f,h); sctx.stroke();
+        sctx.beginPath(); sctx.moveTo(0,h*f); sctx.lineTo(w,h*f); sctx.stroke();
+      }
+      sctx.restore();
+    }
+    if (liveDoodle && liveDoodle.pts.length >= 2) {
+      sctx.save(); sctx.strokeStyle = liveDoodle.color; sctx.lineWidth = Math.max(3, liveDoodle.widthRatio * Math.min(w,h));
+      sctx.lineCap = "round"; sctx.lineJoin = "round"; sctx.beginPath();
+      liveDoodle.pts.forEach((p,i) => { if (i===0) sctx.moveTo(p.x*w,p.y*h); else sctx.lineTo(p.x*w,p.y*h); });
+      sctx.stroke(); sctx.restore();
+    }
+    document.getElementById("timecodeLbl").textContent = fmtTime(currentTime);
+    document.getElementById("playhead").style.left = (clamp(currentTime / totalDur(), 0, 1) * 100) + "%";
+  }
+
+  // ---- STAGE POINTER GESTURES ----
+  let dragState = null;
+  function ptrPos(e) {
+    const r = stageCanvas.getBoundingClientRect();
+    return { x: clamp((e.clientX - r.left)/r.width, 0, 1), y: clamp((e.clientY - r.top)/r.height, 0, 1) };
+  }
+  stageCanvas.addEventListener("pointerdown", e => {
+    const p = ptrPos(e);
+    stageCanvas.setPointerCapture(e.pointerId);
+    if (isDoodleMode) {
+      liveDoodle = { color: brushColor, widthRatio: brushWidth, pts: [p] };
+      return;
+    }
+    if (isPlaying) return;
+    const win = sceneAt(currentTime); if (!win) return;
+    let hit = null;
+    for (let i = win.scene.layers.length - 1; i >= 0; i--) {
+      const l = win.scene.layers[i];
+      if (!l.visible || win.localT < l.start || win.localT > l.end) continue;
+      const pose = evalPose(l, win.localT);
+      if (Math.hypot(p.x - pose.x, p.y - pose.y) < 0.2 * clamp(pose.scale, 0.6, 2)) { hit = l; break; }
+    }
+    if (hit) {
+      selectedLayerId = hit.id;
+      if (!hit.locked) {
+        pushUndo();
+        const pose = evalPose(hit, win.localT);
+        dragState = { layer: hit, startX: p.x, startY: p.y, origX: pose.x, origY: pose.y, pose };
+      }
+      renderAll();
+    } else { selectedLayerId = null; renderAll(); }
+  });
+  stageCanvas.addEventListener("pointermove", e => {
+    const p = ptrPos(e);
+    if (isDoodleMode && liveDoodle) { liveDoodle.pts.push(p); drawStage(); return; }
+    if (!dragState) return;
+    const nx = clamp(dragState.origX + (p.x - dragState.startX), -0.1, 1.1);
+    const ny = clamp(dragState.origY + (p.y - dragState.startY), -0.1, 1.1);
+    const np = { ...dragState.pose, x: nx, y: ny };
+    const lt = localTime();
+    if (prefs.autoKf || dragState.layer.keyframes.length <= 1) {
+      if (prefs.autoKf) upsertKf(dragState.layer, lt, np);
+      else { dragState.layer.keyframes[0].x = nx; dragState.layer.keyframes[0].y = ny; }
+    } else upsertKf(dragState.layer, lt, np);
+    drawStage();
+  });
+  stageCanvas.addEventListener("pointerup", () => {
+    if (isDoodleMode && liveDoodle && liveDoodle.pts.length >= 2) {
+      pushUndo();
+      const s = activeScene();
+      const sel = activeLayer();
+      if (sel && sel.type === "DOODLE" && !sel.locked) {
+        const pose = evalPose(sel, localTime());
+        const rel = liveDoodle.pts.map(pt => ({ x: (pt.x - pose.x)/Math.max(0.1,pose.scale), y: (pt.y - pose.y)/Math.max(0.1,pose.scale) }));
+        sel.doodles = (sel.doodles || []).concat([{ color: liveDoodle.color, widthRatio: liveDoodle.widthRatio, pts: rel }]);
+      } else {
+        const rel = liveDoodle.pts.map(pt => ({ x: pt.x - 0.5, y: pt.y - 0.5 }));
+        const nl = { id: uid(), name: "Doodle", type: "DOODLE", color: liveDoodle.color, glow: true, visible: true, locked: false, start: 0, end: s.duration,
+          doodles: [{ color: liveDoodle.color, widthRatio: liveDoodle.widthRatio, pts: rel }],
+          keyframes: [{ id: uid(), t: 0, x: 0.5, y: 0.5, scale: 1, rot: 0, opacity: 1, easing: "EASE_IN_OUT" }] };
+        s.layers.push(nl); selectedLayerId = nl.id;
+      }
+      touchProject(); renderAll();
+    }
+    liveDoodle = null;
+    if (dragState) { dragState = null; touchProject(); renderTimeline(); }
+  });
+
+  // ---- PLAYBACK ----
+  let rafId = null, lastTs = 0;
+  function syncAudio(gt) {
+    if (!project.audio || !project.audio.src || project.audio.muted) { audioEl?.pause(); return; }
+    if (!audioEl) { audioEl = new Audio(); audioEl.crossOrigin = "anonymous"; }
+    if (audioEl.src !== project.audio.src) audioEl.src = project.audio.src;
+    audioEl.volume = clamp(project.audio.volume ?? 0.85, 0, 1);
+    const target = Math.max(0, gt + (project.audio.offset || 0));
+    if (Math.abs(audioEl.currentTime - target) > 0.25) audioEl.currentTime = target;
+    audioEl.play().catch(() => {});
+  }
+  function tick(ts) {
+    if (!isPlaying) return;
+    const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0;
+    lastTs = ts;
+    currentTime += dt;
+    if (currentTime >= totalDur()) { currentTime = 0; syncAudio(0); }
+    const win = sceneAt(currentTime);
+    if (win && win.scene.id !== selectedSceneId) { selectedSceneId = win.scene.id; renderTimeline(); }
+    drawStage();
+    rafId = requestAnimationFrame(tick);
+  }
+  function setPlaying(play) {
+    isPlaying = play;
+    document.getElementById("playBtn").textContent = play ? "⏸" : "▶";
+    if (play) { isDoodleMode = false; updateDoodleBadge(); if (currentTime >= totalDur() - 0.05) currentTime = 0; lastTs = 0; syncAudio(currentTime); rafId = requestAnimationFrame(tick); }
+    else { cancelAnimationFrame(rafId); audioEl?.pause(); drawStage(); }
+  }
+  function updateDoodleBadge() {
+    document.getElementById("stageFrame").classList.toggle("doodle-on", isDoodleMode);
+    document.getElementById("doodleBadge").style.display = isDoodleMode ? "block" : "none";
+  }
+
+  // ---- TIMELINE & HEADER ----
+  function renderTimeline() {
+    const td = totalDur();
+    document.getElementById("projTitleLbl").textContent = project.title;
+    document.getElementById("ratioLbl").textContent = project.preset === "CUSTOM" ? "Custom" : PRESETS[project.preset].label;
+    document.getElementById("stageRatioBadge").textContent = `${project.preset === "CUSTOM" ? "Custom" : PRESETS[project.preset].label} • ${project.width}×${project.height}`;
+    document.getElementById("tlMeta").textContent = `TIMELINE • ${project.scenes.length} SCENES • ${fmtTime(td)}`;
+    document.getElementById("undoBtn").disabled = !undoStack.length;
+    document.getElementById("redoBtn").disabled = !redoStack.length;
+
+    const scBox = document.getElementById("tlScenes"); scBox.innerHTML = "";
+    project.scenes.forEach((s, i) => {
+      const el = document.createElement("div");
+      el.className = "tl-scene" + (s.id === selectedSceneId ? " active" : "");
+      el.style.flex = String(s.duration / td);
+      el.style.background = `linear-gradient(90deg, ${s.bg1}, ${s.bg2})`;
+      el.innerHTML = `<div class="tl-scene-name">${i+1}. ${s.name}</div><div class="tl-scene-meta"><span>${s.duration.toFixed(1)}s</span><span>${s.layers.length}L</span></div>`;
+      el.onclick = (ev) => { ev.stopPropagation(); selectedSceneId = s.id; selectedLayerId = s.layers[s.layers.length-1]?.id || null; currentTime = sceneStart(s.id); renderAll(); };
+      scBox.appendChild(el);
+    });
+
+    const strip = document.getElementById("tlKfStrip");
+    strip.querySelectorAll(".kf-diamond").forEach(d => d.remove());
+    const sel = activeLayer();
+    const sStart = sceneStart(selectedSceneId);
+    if (sel) {
+      sel.keyframes.forEach(k => {
+        const d = document.createElement("div"); d.className = "kf-diamond";
+        d.style.left = clamp((sStart + k.t) / td, 0, 1) * 100 + "%";
+        strip.appendChild(d);
+      });
+    }
+    const bars = document.getElementById("audioBars"); bars.innerHTML = "";
+    if (project.audio) {
+      for (let i = 0; i < 64; i++) {
+        const b = document.createElement("div"); b.className = "audio-bar";
+        b.style.height = (20 + 70 * Math.abs(Math.sin(i*0.65+1.2)*Math.sin(i*0.23))) + "%";
+        if (project.audio.muted) b.style.background = "#5d7568";
+        bars.appendChild(b);
+      }
+      document.getElementById("tlStripLbl").textContent = "🎵 " + project.audio.name;
+      document.getElementById("tlStripLbl").style.color = "var(--cyan)";
+    } else {
+      document.getElementById("tlStripLbl").textContent = sel ? `${sel.name} • ${sel.keyframes.length} KF` : "";
+      document.getElementById("tlStripLbl").style.color = "var(--amber)";
+    }
+  }
+
+  // Timeline scrub
+  const tlTrack = document.getElementById("tlTrack");
+  let scrubbing = false;
+  function scrubAt(e) {
+    const r = tlTrack.getBoundingClientRect();
+    currentTime = clamp((e.clientX - r.left)/r.width, 0, 1) * totalDur();
+    const w = sceneAt(currentTime);
+    if (w) selectedSceneId = w.scene.id;
+    drawStage(); renderTimeline();
+  }
+  tlTrack.addEventListener("pointerdown", e => { scrubbing = true; tlTrack.setPointerCapture(e.pointerId); scrubAt(e); });
+  tlTrack.addEventListener("pointermove", e => { if (scrubbing) scrubAt(e); });
+  tlTrack.addEventListener("pointerup", () => scrubbing = false);
+
+  // ---- INSPECTOR ----
+  function renderInspector() {
+    document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === activeTab));
+    const body = document.getElementById("inspBody"); body.innerHTML = "";
+    const s = activeScene(); if (!s) return;
+    const h = (html) => { const div = document.createElement("div"); div.innerHTML = html.trim(); return div.firstElementChild; };
+
+    if (activeTab === "add") {
+      const promptBtn = h(`<button class="btn-full neon">✨ PROMPT A FULL VIDEO</button>`);
+      promptBtn.onclick = () => openModal("scriptModal"); body.appendChild(promptBtn);
+
+      const quick = h(`<div class="grid-3">
+        <button class="chip ${isDoodleMode ? "cyan active" : ""}" id="qDoodle">🖌 ${isDoodleMode ? "Done" : "Doodle"}</button>
+        <button class="chip" id="qImg">🖼 Image</button>
+        <button class="chip amber-text" id="qCap">🔤 Caption</button>
+      </div>`);
+      body.appendChild(quick);
+      quick.querySelector("#qDoodle").onclick = () => { setPlaying(false); isDoodleMode = !isDoodleMode; updateDoodleBadge(); renderInspector(); drawStage(); };
+      quick.querySelector("#qImg").onclick = () => document.getElementById("imgFileInput").click();
+      quick.querySelector("#qCap").onclick = () => addLayer("CAPTION", { capStyle: "WORD_POP" });
+
+      if (isDoodleMode) {
+        body.appendChild(makeSwatches(brushColor, c => { brushColor = c; renderInspector(); }));
+        body.appendChild(makeSlider("Brush Size", `${Math.round(brushWidth*1000)}px`, brushWidth, 0.005, 0.036, 0.001, v => brushWidth = v));
+      }
+
+      body.appendChild(h(`<div class="sec-label">2D CHARACTERS</div>`));
+      const cr = h(`<div class="chip-row"></div>`);
+      CHAR_KINDS.forEach(k => { const b = h(`<button class="chip">${k}</button>`); b.onclick = () => addLayer("CHARACTER", { charKind: k }); cr.appendChild(b); });
+      body.appendChild(cr);
+
+      body.appendChild(h(`<div class="sec-label">SHAPES & FX</div>`));
+      const sr = h(`<div class="chip-row"></div>`);
+      SHAPE_KINDS.forEach(k => { const b = h(`<button class="chip">${k}</button>`); b.onclick = () => addLayer("SHAPE", { shapeKind: k }); sr.appendChild(b); });
+      body.appendChild(sr);
+
+      body.appendChild(h(`<div class="sec-label">KINETIC CAPTIONS</div>`));
+      const tr = h(`<div class="chip-row"></div>`);
+      CAPTION_STYLES.forEach(st => { const b = h(`<button class="chip amber-text">${st.replace("_"," ")}</button>`); b.onclick = () => addLayer("CAPTION", { capStyle: st }); tr.appendChild(b); });
+      body.appendChild(tr);
+    } else if (activeTab === "scene") {
+      const idx = project.scenes.findIndex(x => x.id === s.id);
+      const nameIn = h(`<input class="text-in" value="${s.name.replace(/"/g,'&quot;')}" />`);
+      nameIn.oninput = () => { s.name = nameIn.value; touchProject(); renderTimeline(); };
+      body.appendChild(h(`<div class="sec-label">SCENE NAME</div>`)); body.appendChild(nameIn);
+      const acts = h(`<div class="chip-row">
+        <button class="chip" id="scL" ${idx<=0?"disabled":""}>← Move</button>
+        <button class="chip" id="scR" ${idx>=project.scenes.length-1?"disabled":""}>Move →</button>
+        <button class="chip" id="scDup">⧉ Dup</button>
+        <button class="chip danger" id="scDel" ${project.scenes.length<=1?"disabled":""}>🗑 Del</button>
+      </div>`);
+      body.appendChild(acts);
+      acts.querySelector("#scL").onclick = () => { if (idx>0) { pushUndo(); [project.scenes[idx-1], project.scenes[idx]] = [project.scenes[idx], project.scenes[idx-1]]; touchProject(); renderAll(); } };
+      acts.querySelector("#scR").onclick = () => { if (idx<project.scenes.length-1) { pushUndo(); [project.scenes[idx+1], project.scenes[idx]] = [project.scenes[idx], project.scenes[idx+1]]; touchProject(); renderAll(); } };
+      acts.querySelector("#scDup").onclick = () => {
+        pushUndo(); const copy = JSON.parse(JSON.stringify(s)); copy.id = uid(); copy.name += " Copy";
+        copy.layers.forEach(l => { l.id = uid(); l.keyframes.forEach(k => k.id = uid()); });
+        project.scenes.splice(idx+1, 0, copy); selectedSceneId = copy.id; touchProject(); renderAll();
+      };
+      acts.querySelector("#scDel").onclick = () => {
+        if (project.scenes.length<=1) return; pushUndo();
+        project.scenes = project.scenes.filter(x => x.id !== s.id);
+        selectedSceneId = project.scenes[0].id; currentTime = 0; touchProject(); renderAll();
+      };
+      body.appendChild(makeSlider("Duration", `${s.duration.toFixed(1)}s`, s.duration, 1, 15, 0.1, v => {
+        s.duration = v; s.layers.forEach(l => { if (l.end > v) l.end = v; }); touchProject(); renderTimeline(); drawStage();
+      }));
+      body.appendChild(h(`<div class="sec-label">TRANSITION IN</div>`));
+      const transR = h(`<div class="chip-row"></div>`);
+      TRANSITIONS.forEach(t => {
+        const b = h(`<button class="chip ${s.transitionIn===t?"active":""}">${t.replace("_"," ")}</button>`);
+        b.onclick = () => { s.transitionIn = t; touchProject(); renderInspector(); drawStage(); };
+        transR.appendChild(b);
+      });
+      body.appendChild(transR);
+      body.appendChild(h(`<div class="sec-label">BACKDROP</div>`));
+      const bgs = h(`<div class="swatches"></div>`);
+      BG_PRESETS.forEach(([b1,b2]) => {
+        const sw = h(`<div class="swatch ${s.bg1===b1?"active":""}" style="background:${b1}"></div>`);
+        sw.onclick = () => { s.bg1 = b1; s.bg2 = b2; touchProject(); renderAll(); };
+        bgs.appendChild(sw);
+      });
+      body.appendChild(bgs);
+      const gridRow = h(`<div class="row-between"><span class="sec-label">STUDIO GRID</span><input type="checkbox" ${s.showGrid?"checked":""} style="accent-color:var(--neon);width:18px;height:18px;" /></div>`);
+      gridRow.querySelector("input").onchange = e => { s.showGrid = e.target.checked; touchProject(); drawStage(); };
+      body.appendChild(gridRow);
+    } else if (activeTab === "layer") {
+      body.appendChild(h(`<div class="sec-label">LAYERS (${s.layers.length})</div>`));
+      const lrow = h(`<div class="chip-row"></div>`);
+      [...s.layers].reverse().forEach(l => {
+        const b = h(`<button class="chip ${l.id===selectedLayerId?"cyan active":""}">${l.name}</button>`);
+        b.onclick = () => { selectedLayerId = l.id; renderAll(); };
+        lrow.appendChild(b);
+      });
+      body.appendChild(lrow);
+      const l = activeLayer();
+      if (!l) { body.appendChild(h(`<div style="font-size:12px;color:var(--dim);">Select or add a layer to animate.</div>`)); return; }
+      const pose = evalPose(l, localTime());
+      const bar = h(`<div class="chip-row">
+        <button class="chip" id="lv">${l.visible?"👁":"🙈"}</button>
+        <button class="chip" id="ll">${l.locked?"🔒":"🔓"}</button>
+        <button class="chip" id="lu">↑</button>
+        <button class="chip" id="ld">↓</button>
+        <button class="chip" id="lc">⧉</button>
+        <button class="chip danger" id="lx">🗑</button>
+      </div>`);
+      body.appendChild(bar);
+      bar.querySelector("#lv").onclick = () => { l.visible = !l.visible; touchProject(); renderAll(); };
+      bar.querySelector("#ll").onclick = () => { l.locked = !l.locked; touchProject(); renderAll(); };
+      bar.querySelector("#lu").onclick = () => reorderLayer(1);
+      bar.querySelector("#ld").onclick = () => reorderLayer(-1);
+      bar.querySelector("#lc").onclick = () => {
+        pushUndo(); const c = JSON.parse(JSON.stringify(l)); c.id = uid(); c.name += " Copy";
+        c.keyframes.forEach(k => { k.id = uid(); k.x = Math.min(0.95, k.x+0.05); k.y = Math.min(0.95, k.y+0.04); });
+        s.layers.push(c); selectedLayerId = c.id; touchProject(); renderAll();
+      };
+      bar.querySelector("#lx").onclick = () => {
+        pushUndo(); s.layers = s.layers.filter(x => x.id !== l.id);
+        selectedLayerId = s.layers[s.layers.length-1]?.id || null; touchProject(); renderAll();
+      };
+
+      if (l.type === "CAPTION") {
+        const ti = h(`<input class="text-in" value="${(l.text||"").replace(/"/g,'&quot;')}" />`);
+        ti.oninput = () => { l.text = ti.value; touchProject(); drawStage(); };
+        body.appendChild(h(`<div class="sec-label">CAPTION TEXT</div>`)); body.appendChild(ti);
+        const stRow = h(`<div class="chip-row"></div>`);
+        CAPTION_STYLES.forEach(st => {
+          const b = h(`<button class="chip ${l.capStyle===st?"active":""}">${st.replace("_"," ")}</button>`);
+          b.onclick = () => { l.capStyle = st; touchProject(); renderInspector(); drawStage(); };
+          stRow.appendChild(b);
+        });
+        body.appendChild(stRow);
+      }
+      if (l.type === "CHARACTER") {
+        const pr = h(`<div class="chip-row"></div>`);
+        CHAR_POSES.forEach(p => {
+          const b = h(`<button class="chip ${l.charPose===p?"active":""}">${p}</button>`);
+          b.onclick = () => { l.charPose = p; touchProject(); renderInspector(); drawStage(); };
+          pr.appendChild(b);
+        });
+        body.appendChild(h(`<div class="sec-label">POSE</div>`)); body.appendChild(pr);
+      }
+      if (l.type !== "IMAGE") {
+        body.appendChild(makeSwatches(l.color, c => { l.color = c; touchProject(); renderInspector(); drawStage(); }));
+        const gRow = h(`<div class="row-between"><span class="sec-label">NEON GLOW</span><input type="checkbox" ${l.glow?"checked":""} style="accent-color:var(--neon);width:18px;height:18px;" /></div>`);
+        gRow.querySelector("input").onchange = e => { l.glow = e.target.checked; touchProject(); drawStage(); };
+        body.appendChild(gRow);
+      }
+      body.appendChild(makeSlider("Scale", `${pose.scale.toFixed(2)}×`, pose.scale, 0.25, 3, 0.05, v => { upsertKf(l, localTime(), { ...evalPose(l, localTime()), scale: v }); touchProject(); drawStage(); renderTimeline(); }));
+      body.appendChild(makeSlider("Rotate", `${Math.round(pose.rot)}°`, pose.rot, -180, 180, 1, v => { upsertKf(l, localTime(), { ...evalPose(l, localTime()), rot: v }); touchProject(); drawStage(); renderTimeline(); }));
+      body.appendChild(makeSlider("Opacity", `${Math.round(pose.opacity*100)}%`, pose.opacity, 0, 1, 0.02, v => { upsertKf(l, localTime(), { ...evalPose(l, localTime()), opacity: v }); touchProject(); drawStage(); renderTimeline(); }));
+
+      const easeSel = h(`<select class="text-in mono">${EASINGS.map(e => `<option value="${e}">${e}</option>`).join("")}</select>`);
+      const kfb = h(`<button class="btn-full" style="border-color:rgba(255,193,69,0.6);color:var(--amber);">◆ Set Keyframe @ ${fmtTime(localTime())}</button>`);
+      kfb.onclick = () => { pushUndo(); upsertKf(l, localTime(), evalPose(l, localTime()), easeSel.value); touchProject(); renderAll(); toast("Keyframe set"); };
+      body.appendChild(h(`<div class="sec-label">NEW KEYFRAME EASING</div>`)); body.appendChild(easeSel); body.appendChild(kfb);
+
+      const kfList = h(`<div class="chip-row"></div>`);
+      [...l.keyframes].sort((a,b)=>a.t-b.t).forEach(k => {
+        const b = h(`<button class="chip amber-text">◆ ${k.t.toFixed(1)}s ✕</button>`);
+        b.onclick = () => {
+          if (l.keyframes.length <= 1) { toast("Keep at least 1 keyframe"); return; }
+          pushUndo(); l.keyframes = l.keyframes.filter(x => x.id !== k.id); touchProject(); renderAll();
+        };
+        kfList.appendChild(b);
+      });
+      body.appendChild(kfList);
+    } else if (activeTab === "camera") {
+      const c = s.camera;
+      const presets = h(`<div class="chip-row">
+        <button class="chip" id="cmR">Reset</button>
+        <button class="chip active" id="cmP">Push-In</button>
+        <button class="chip danger" id="cmI">Impact</button>
+      </div>`);
+      body.appendChild(h(`<div class="sec-label">CAMERA PRESETS</div>`)); body.appendChild(presets);
+      presets.querySelector("#cmR").onclick = () => { s.camera = { zoomStart:1, zoomEnd:1, panX:0, panY:0, shake:0 }; touchProject(); renderAll(); };
+      presets.querySelector("#cmP").onclick = () => { s.camera = { zoomStart:1, zoomEnd:1.25, panX:0, panY:-0.02, shake:0.08 }; touchProject(); renderAll(); };
+      presets.querySelector("#cmI").onclick = () => { s.camera = { zoomStart:1.22, zoomEnd:1, panX:0, panY:0, shake:0.5 }; touchProject(); renderAll(); };
+      body.appendChild(makeSlider("Zoom Start", `${c.zoomStart.toFixed(2)}×`, c.zoomStart, 0.7, 2.2, 0.02, v => { c.zoomStart = v; touchProject(); drawStage(); }));
+      body.appendChild(makeSlider("Zoom End", `${c.zoomEnd.toFixed(2)}×`, c.zoomEnd, 0.7, 2.2, 0.02, v => { c.zoomEnd = v; touchProject(); drawStage(); }));
+      body.appendChild(makeSlider("Pan X End", `${Math.round((c.panX||0)*100)}%`, c.panX||0, -0.35, 0.35, 0.01, v => { c.panX = v; touchProject(); drawStage(); }));
+      body.appendChild(makeSlider("Pan Y End", `${Math.round((c.panY||0)*100)}%`, c.panY||0, -0.35, 0.35, 0.01, v => { c.panY = v; touchProject(); drawStage(); }));
+      body.appendChild(makeSlider("Shake", `${Math.round((c.shake||0)*100)}%`, c.shake||0, 0, 1, 0.02, v => { c.shake = v; touchProject(); drawStage(); }));
+    } else if (activeTab === "audio") {
+      if (!project.audio) {
+        const card = h(`<div style="padding:14px;border-radius:12px;background:var(--elevated);border:1px solid var(--line);text-align:center;display:flex;flex-direction:column;gap:8px;">
+          <div style="font-size:24px;">🎵</div>
+          <div style="font-size:13px;font-weight:600;">No local audio track</div>
+          <div style="font-size:11px;color:var(--muted);">Attach an MP3, WAV, M4A, or OGG file for synced preview and .webm audio mixing.</div>
+          <button class="btn-full neon" id="pickAudBtn">+ Pick Local Audio</button>
+        </div>`);
+        card.querySelector("#pickAudBtn").onclick = () => document.getElementById("audioFileInput").click();
+        body.appendChild(card);
+      } else {
+        const a = project.audio;
+        const row = h(`<div class="row-between" style="padding:8px 10px;border-radius:10px;background:var(--elevated);border:1px solid rgba(0,229,255,0.4);">
+          <span style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🎵 ${a.name}</span>
+          <div style="display:flex;gap:4px;">
+            <button class="chip" id="audMute">${a.muted?"🔇":"🔊"}</button>
+            <button class="chip danger" id="audDel">🗑</button>
+          </div>
+        </div>`);
+        row.querySelector("#audMute").onclick = () => { a.muted = !a.muted; touchProject(); syncAudio(currentTime); renderAll(); };
+        row.querySelector("#audDel").onclick = () => { audioEl?.pause(); project.audio = null; touchProject(); renderAll(); };
+        body.appendChild(row);
+        body.appendChild(makeSlider("Volume", `${Math.round((a.volume??0.85)*100)}%`, a.volume??0.85, 0, 1, 0.02, v => { a.volume = v; if (audioEl) audioEl.volume = v; touchProject(); }));
+        body.appendChild(makeSlider("Offset", `${(a.offset||0).toFixed(1)}s`, a.offset||0, 0, 30, 0.1, v => { a.offset = v; touchProject(); }));
+        const rep = h(`<button class="btn-full">Replace Audio</button>`); rep.onclick = () => document.getElementById("audioFileInput").click();
+        body.appendChild(rep);
+      }
+    }
+  }
+
+  function makeSwatches(selected, onPick) {
+    const d = document.createElement("div"); d.className = "swatches";
+    SWATCHES.forEach(c => {
+      const sw = document.createElement("div"); sw.className = "swatch" + (selected === c ? " active" : "");
+      sw.style.background = c; sw.onclick = () => onPick(c); d.appendChild(sw);
+    });
+    return d;
+  }
+  function makeSlider(label, valTxt, val, min, max, step, onChange) {
+    const w = document.createElement("div"); w.className = "field";
+    const lbl = document.createElement("label"); lbl.innerHTML = `${label} <span>${valTxt}</span>`;
+    const inp = document.createElement("input"); inp.type = "range"; inp.min = min; inp.max = max; inp.step = step; inp.value = val;
+    inp.oninput = () => {
+      const v = parseFloat(inp.value);
+      onChange(v);
+      lbl.querySelector("span").textContent = label.includes("Scale") || label.includes("Zoom") ? v.toFixed(2)+"×" :
+        label.includes("Duration") || label.includes("Offset") ? v.toFixed(1)+"s" :
+        label.includes("Rotate") ? Math.round(v)+"°" :
+        label.includes("Brush") ? Math.round(v*1000)+"px" : Math.round(v*100)+"%";
+    };
+    w.appendChild(lbl); w.appendChild(inp); return w;
+  }
+
+  function addLayer(type, opts = {}) {
+    pushUndo(); const s = activeScene(); const lt = localTime();
+    const nl = {
+      id: uid(),
+      name: opts.charKind || opts.shapeKind || (type === "CAPTION" ? "Caption" : "Layer"),
+      type, color: brushColor, glow: true, visible: true, locked: false,
+      start: type === "CAPTION" ? Math.min(lt, Math.max(0, s.duration - 0.5)) : 0,
+      end: s.duration,
+      charKind: opts.charKind || "BOT", charPose: "WAVE",
+      shapeKind: opts.shapeKind || "CIRCLE",
+      text: "KINETIC TEXT", capStyle: opts.capStyle || "WORD_POP", pillBg: true, sizeRatio: 0.064,
+      keyframes: [{ id: uid(), t: lt, x: 0.5, y: type === "CAPTION" ? 0.75 : 0.48, scale: 1, rot: 0, opacity: 1, easing: "BOUNCE" }]
+    };
+    s.layers.push(nl); selectedLayerId = nl.id; activeTab = "layer"; isDoodleMode = false; updateDoodleBadge();
+    touchProject(); renderAll();
+  }
+
+  function reorderLayer(delta) {
+    const s = activeScene(); const idx = s.layers.findIndex(l => l.id === selectedLayerId);
+    const target = clamp(idx + delta, 0, s.layers.length - 1);
+    if (idx < 0 || idx === target) return;
+    pushUndo(); const [item] = s.layers.splice(idx, 1); s.layers.splice(target, 0, item);
+    touchProject(); renderAll();
+  }
+
+  function renderAll() { renderTimeline(); renderInspector(); drawStage(); }
+
+  // ---- BUTTON WIRING ----
+  document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
+    activeTab = b.dataset.tab; if (activeTab !== "add") { isDoodleMode = false; updateDoodleBadge(); } renderInspector();
+  });
+  document.getElementById("playBtn").onclick = () => setPlaying(!isPlaying);
+  document.getElementById("undoBtn").onclick = () => {
+    if (!undoStack.length) return; redoStack.push(JSON.stringify(project));
+    project = JSON.parse(undoStack.pop()); selectedSceneId = project.scenes[0].id; touchProject(); renderAll(); toast("Undone");
+  };
+  document.getElementById("redoBtn").onclick = () => {
+    if (!redoStack.length) return; undoStack.push(JSON.stringify(project));
+    project = JSON.parse(redoStack.pop()); selectedSceneId = project.scenes[0].id; touchProject(); renderAll(); toast("Redone");
+  };
+  document.getElementById("addSceneBtn").onclick = () => {
+    pushUndo();
+    const ns = {
+      id: uid(), name: `Scene ${project.scenes.length + 1}`, duration: 3.5, bg1: "#0e1d16", bg2: "#050907",
+      showGrid: true, transitionIn: "SLIDE_LEFT", transDur: 0.45,
+      camera: { zoomStart: 1, zoomEnd: 1.12, panX: 0, panY: 0, shake: 0 },
+      layers: [{ id: uid(), name: "Caption", type: "CAPTION", text: "NEXT BEAT", capStyle: "BOUNCE_IN", pillBg: true, color: "#00ff88", glow: true, visible: true, locked: false, start: 0, end: 3.5, keyframes: [{ id: uid(), t: 0, x: 0.5, y: 0.5, scale: 0.9, rot: 0, opacity: 1, easing: "BOUNCE" }] }]
+    };
+    project.scenes.push(ns); selectedSceneId = ns.id; selectedLayerId = ns.layers[0].id; currentTime = sceneStart(ns.id);
+    touchProject(); renderAll(); toast("Scene added");
+  };
+  document.getElementById("addKfBtn").onclick = () => {
+    const l = activeLayer(); if (!l) return; pushUndo();
+    upsertKf(l, localTime(), evalPose(l, localTime()), "EASE_IN_OUT"); touchProject(); renderAll(); toast("Keyframe set");
+  };
+  document.getElementById("prevKfBtn").onclick = () => {
+    const l = activeLayer(); if (!l) return; const lt = localTime();
+    const target = [...l.keyframes].sort((a,b)=>a.t-b.t).reverse().find(k => k.t < lt - 0.05);
+    if (target) { currentTime = sceneStart(selectedSceneId) + target.t; drawStage(); }
+  };
+  document.getElementById("nextKfBtn").onclick = () => {
+    const l = activeLayer(); if (!l) return; const lt = localTime();
+    const target = [...l.keyframes].sort((a,b)=>a.t-b.t).find(k => k.t > lt + 0.05);
+    if (target) { currentTime = sceneStart(selectedSceneId) + target.t; drawStage(); }
+  };
+  document.getElementById("lockBtn").onclick = () => {
+    setPlaying(false); pinMode = "UNLOCK"; pinDigits = ""; renderPinUI(); document.getElementById("pinOverlay").classList.remove("hidden");
+  };
+
+  // Aspect Ratio modal
+  const openSize = () => {
+    document.getElementById("customW").value = project.width;
+    document.getElementById("customH").value = project.height;
+    openModal("sizeModal");
+  };
+  document.getElementById("ratioTopBtn").onclick = openSize;
+  document.getElementById("stageRatioBadge").onclick = openSize;
+  document.querySelectorAll("[data-preset]").forEach(btn => btn.onclick = () => {
+    const p = PRESETS[btn.dataset.preset];
+    document.getElementById("customW").value = p.w;
+    document.getElementById("customH").value = p.h;
+  });
+  document.getElementById("applySizeBtn").onclick = () => {
+    const w = clamp(parseInt(document.getElementById("customW").value,10) || 720, 320, 1920);
+    const h = clamp(parseInt(document.getElementById("customH").value,10) || 1280, 320, 1920);
+    const matched = Object.keys(PRESETS).find(k => PRESETS[k].w === w && PRESETS[k].h === h) || "CUSTOM";
+    pushUndo(); project.preset = matched; project.width = w; project.height = h;
+    touchProject(); closeModal("sizeModal"); layoutStage(); renderTimeline(); toast(`Canvas ${w}×${h}`);
+  };
+
+  // Projects & .JSON modal
+  function renderProjectsList() {
+    const box = document.getElementById("projectsList"); box.innerHTML = "";
+    projects.forEach(p => {
+      const el = document.createElement("div"); el.className = "proj-item" + (p.id === project.id ? " active" : "");
+      el.innerHTML = `<div><div style="font-size:13px;font-weight:600;">${p.title}</div><div class="mono" style="font-size:10px;color:var(--dim);">${p.scenes.length} scenes • ${p.width}×${p.height}</div></div>`;
+      if (projects.length > 1) {
+        const del = document.createElement("button"); del.className = "chip danger"; del.textContent = "🗑";
+        del.onclick = e => {
+          e.stopPropagation(); projects = projects.filter(x => x.id !== p.id);
+          if (project.id === p.id) { project = projects[0]; selectedSceneId = project.scenes[0].id; currentTime = 0; }
+          saveProjects(); renderProjectsList(); layoutStage(); renderAll();
+        };
+        el.appendChild(del);
+      }
+      el.onclick = () => {
+        setPlaying(false); project = p; selectedSceneId = p.scenes[0].id;
+        selectedLayerId = p.scenes[0].layers[p.scenes[0].layers.length-1]?.id || null;
+        currentTime = 0; closeModal("projectsModal"); layoutStage(); renderAll();
+      };
+      box.appendChild(el);
+    });
+  }
+  document.getElementById("projectsBtn").onclick = () => { renderProjectsList(); openModal("projectsModal"); };
+  document.getElementById("createProjBtn").onclick = () => {
+    const title = document.getElementById("newProjName").value.trim() || "New Studio Cut";
+    const fresh = {
+      id: uid(), title, updatedAt: Date.now(), preset: project.preset, width: project.width, height: project.height, fps: 30, audio: null,
+      scenes: [{ id: uid(), name: "Scene 1", duration: 4, bg1: "#0e1d16", bg2: "#050907", showGrid: true, transitionIn: "FADE", transDur: 0.45,
+        camera: { zoomStart: 1, zoomEnd: 1.1, panX: 0, panY: 0, shake: 0 },
+        layers: [{ id: uid(), name: "Title", type: "CAPTION", text: title.toUpperCase().slice(0,22), capStyle: "WORD_POP", pillBg: true, color: "#00ff88", glow: true, visible: true, locked: false, start: 0, end: 4, keyframes: [{ id: uid(), t: 0, x: 0.5, y: 0.5, scale: 0.9, rot: 0, opacity: 1, easing: "BOUNCE" }] }]
+      }]
+    };
+    projects.unshift(fresh); project = fresh; selectedSceneId = fresh.scenes[0].id; selectedLayerId = fresh.scenes[0].layers[0].id;
+    currentTime = 0; saveProjects(); document.getElementById("newProjName").value = ""; closeModal("projectsModal"); layoutStage(); renderAll();
+  };
+  document.getElementById("exportJsonBtn").onclick = () => {
+    const blob = new Blob([JSON.stringify(project, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = (project.title.toLowerCase().replace(/[^a-z0-9]+/g,"_") || "kineticlab") + ".json";
+    a.click(); URL.revokeObjectURL(a.href); toast("Saved .json project");
+  };
+  document.getElementById("importJsonBtn").onclick = () => document.getElementById("jsonFileInput").click();
+  document.getElementById("jsonFileInput").onchange = e => {
+    const file = e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        if (!parsed.scenes || !parsed.scenes.length) throw new Error("Missing scenes");
+        parsed.id = uid(); parsed.updatedAt = Date.now();
+        projects.unshift(parsed); project = parsed; selectedSceneId = project.scenes[0].id;
+        selectedLayerId = project.scenes[0].layers[0]?.id || null; currentTime = 0;
+        saveProjects(); closeModal("projectsModal"); layoutStage(); renderAll(); toast("Loaded .json project");
+      } catch { toast("Invalid .json project file"); }
+    };
+    reader.readAsText(file); e.target.value = "";
+  };
+
+  // Image & Audio upload
+  document.getElementById("imgFileInput").onchange = e => {
+    const file = e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      pushUndo(); const s = activeScene();
+      const nl = { id: uid(), name: "Photo", type: "IMAGE", src: reader.result, glow: false, visible: true, locked: false, start: 0, end: s.duration,
+        keyframes: [{ id: uid(), t: 0, x: 0.5, y: 0.5, scale: 1, rot: 0, opacity: 1, easing: "EASE_IN_OUT" }] };
+      s.layers.push(nl); selectedLayerId = nl.id; activeTab = "layer"; touchProject(); renderAll(); toast("Image added");
+    };
+    reader.readAsDataURL(file); e.target.value = "";
+  };
+  document.getElementById("audioFileInput").onchange = e => {
+    const file = e.target.files[0]; if (!file) return;
+    const url = URL.createObjectURL(file);
+    project.audio = { name: file.name, src: url, volume: 0.85, offset: 0, muted: false };
+    touchProject(); renderAll(); toast("Audio attached: " + file.name); e.target.value = "";
+  };
+
+  // Offline Prompt Storyboard Generator
+  document.getElementById("scriptBtn").onclick = () => openModal("scriptModal");
+  document.getElementById("buildPromptBtn").onclick = () => {
+    const text = document.getElementById("promptInput").value.trim() || "Neon cyber intro";
+    const mood = document.getElementById("promptMood").value;
+    const count = parseInt(document.getElementById("promptScenes").value, 10) || 3;
+    const palettes = {
+      cyber: { bg1:"#0e1d16", bg2:"#050907", c1:"#00ff88", c2:"#9bff3b", c3:"#00e5ff" },
+      space: { bg1:"#101926", bg2:"#06090f", c1:"#00e5ff", c2:"#9d7bff", c3:"#ffffff" },
+      arcade: { bg1:"#211226", bg2:"#09050b", c1:"#ff4d6d", c2:"#ffc145", c3:"#00e5ff" },
+      fire: { bg1:"#261710", bg2:"#0b0604", c1:"#ffc145", c2:"#ff4d6d", c3:"#00ff88" }
+    }[mood];
+    const words = text.toUpperCase().replace(/[^A-Z0-9 ]+/g,"").split(/\s+/).filter(Boolean);
+    const chunks = [];
+    for (let i = 0; i < count; i++) {
+      const slice = words.slice(Math.floor(i * words.length / count), Math.max(Math.floor((i+1) * words.length / count), Math.floor(i * words.length / count) + 1));
+      chunks.push(slice.join(" ").slice(0, 26) || `BEAT ${i+1}`);
+    }
+    const chars = ["BOT","CAT","HERO","GHOST"];
+    const poses = ["WAVE","BOUNCE","WALK","TALK"];
+    const shapes = ["RING","STAR","TRIANGLE","ARROW"];
+    const trans = ["FADE","SLIDE_LEFT","FLASH_NEON","ZOOM_CUT"];
+    const capStyles = ["WORD_POP","BOUNCE_IN","GLITCH","NEON_GLOW"];
+    const scenes = chunks.map((cap, i) => ({
+      id: uid(), name: `Beat ${i+1}`, duration: 3.2, bg1: palettes.bg1, bg2: palettes.bg2,
+      showGrid: true, transitionIn: trans[i % trans.length], transDur: 0.45,
+      camera: { zoomStart: i%2===0 ? 1 : 1.2, zoomEnd: i%2===0 ? 1.18 : 1, panX: i%2===0 ? 0.03 : -0.03, panY: 0, shake: i===count-1 ? 0.3 : 0.08 },
+      layers: [
+        { id: uid(), name: shapes[i%shapes.length], type: "SHAPE", shapeKind: shapes[i%shapes.length], color: palettes.c2, glow: true, visible: true, locked: false, start: 0, end: 3.2,
+          keyframes: [{ id: uid(), t: 0, x: 0.5, y: 0.45, scale: 0.5, rot: 0, opacity: 0.3, easing: "EASE_OUT" }, { id: uid(), t: 3.2, x: 0.5, y: 0.45, scale: 1.75, rot: 140, opacity: 0.18, easing: "EASE_IN_OUT" }] },
+        { id: uid(), name: chars[i%chars.length], type: "CHARACTER", charKind: chars[i%chars.length], charPose: poses[i%poses.length], color: palettes.c1, glow: true, visible: true, locked: false, start: 0, end: 3.2,
+          keyframes: [{ id: uid(), t: 0, x: i%2===0 ? 0.32 : 0.68, y: 0.6, scale: 0.7, rot: 0, opacity: 0, easing: "LINEAR" }, { id: uid(), t: 0.65, x: 0.5, y: 0.47, scale: 1.08, rot: 0, opacity: 1, easing: "BOUNCE" }, { id: uid(), t: 2.8, x: 0.5, y: 0.45, scale: 1.12, rot: i%2===0 ? 5 : -5, opacity: 1, easing: "EASE_IN_OUT" }] },
+        { id: uid(), name: `Caption ${i+1}`, type: "CAPTION", text: cap, capStyle: capStyles[i%capStyles.length], pillBg: true, color: palettes.c3, glow: true, visible: true, locked: false, start: 0.25, end: 3.2,
+          keyframes: [{ id: uid(), t: 0.25, x: 0.5, y: 0.76, scale: 0.82, rot: 0, opacity: 0, easing: "LINEAR" }, { id: uid(), t: 0.7, x: 0.5, y: 0.76, scale: 1, rot: 0, opacity: 1, easing: "BOUNCE" }] }
+      ]
+    }));
+    pushUndo();
+    const created = { id: uid(), title: text.slice(0,22), updatedAt: Date.now(), preset: project.preset, width: project.width, height: project.height, fps: 30, audio: project.audio, scenes };
+    projects.unshift(created); project = created; selectedSceneId = scenes[0].id; selectedLayerId = scenes[0].layers[2].id; currentTime = 0;
+    saveProjects(); closeModal("scriptModal"); layoutStage(); renderAll(); setPlaying(true); toast("Storyboard built!");
+  };
+
+  // Settings modal
+  document.getElementById("settingsBtn").onclick = () => {
+    document.getElementById("setTitleIn").value = project.title;
+    document.getElementById("setAutoKf").checked = prefs.autoKf;
+    document.getElementById("setGuides").checked = prefs.guides;
+    openModal("settingsModal");
+  };
+  document.getElementById("saveSettingsBtn").onclick = () => {
+    project.title = document.getElementById("setTitleIn").value.trim() || "Untitled";
+    prefs.autoKf = document.getElementById("setAutoKf").checked;
+    prefs.guides = document.getElementById("setGuides").checked;
+    localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+    touchProject(); closeModal("settingsModal"); renderAll(); toast("Settings saved");
+  };
+  document.getElementById("changePinBtn").onclick = () => {
+    closeModal("settingsModal"); setPlaying(false); pinMode = "CHANGE_OLD"; pinDigits = "";
+    renderPinUI(); document.getElementById("pinOverlay").classList.remove("hidden");
+  };
+
+  // ---- .WEBM EXPORT VIA MEDIARECORDER ----
+  let exporting = false, recorder = null;
+  document.getElementById("exportBtn").onclick = () => {
+    setPlaying(false);
+    document.getElementById("exportIdleView").style.display = "flex";
+    document.getElementById("exportProgView").style.display = "none";
+    document.getElementById("expInfoLbl").textContent = `Duration: ${fmtTime(totalDur())} • Output: ${project.width}×${project.height} .webm`;
+    openModal("exportModal");
+  };
+  document.getElementById("exportCloseX").onclick = () => { if (!exporting) closeModal("exportModal"); };
+  document.getElementById("cancelExportBtn").onclick = () => { exporting = false; try { recorder?.stop(); } catch {} };
+
+  document.getElementById("startExportBtn").onclick = async () => {
+    const fps = parseInt(document.getElementById("expFps").value, 10) || 30;
+    const sc = parseFloat(document.getElementById("expScale").value) || 0.75;
+    const w = Math.floor(project.width * sc / 2) * 2;
+    const h = Math.floor(project.height * sc / 2) * 2;
+    const off = document.createElement("canvas"); off.width = w; off.height = h;
+    const octx = off.getContext("2d");
+
+    const stream = off.captureStream(fps);
+    let recAudio = null;
+    if (project.audio && project.audio.src && !project.audio.muted) {
+      try {
+        recAudio = new Audio(project.audio.src);
+        recAudio.volume = clamp(project.audio.volume ?? 0.85, 0, 1);
+        recAudio.currentTime = project.audio.offset || 0;
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") await audioCtx.resume();
+        const srcNode = audioCtx.createMediaElementSource(recAudio);
+        const dest = audioCtx.createMediaStreamDestination();
+        srcNode.connect(dest);
+        dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+      } catch {}
+    }
+
+    const mime = ["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"]
+      .find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || "video/webm";
+
+    const chunks = [];
+    recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 3_500_000 });
+    recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+    recorder.onstop = () => {
+      recAudio?.pause();
+      if (exporting && chunks.length) {
+        const blob = new Blob(chunks, { type: "video/webm" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = (project.title.toLowerCase().replace(/[^a-z0-9]+/g,"_") || "kineticlab") + ".webm";
+        a.click(); URL.revokeObjectURL(a.href);
+        toast("Exported .webm video!");
+      }
+      exporting = false; closeModal("exportModal");
+    };
+
+    exporting = true;
+    document.getElementById("exportIdleView").style.display = "none";
+    document.getElementById("exportProgView").style.display = "flex";
+    const dur = totalDur();
+    const startMs = performance.now();
+    recorder.start(100);
+    recAudio?.play().catch(() => {});
+
+    const step = () => {
+      if (!exporting) return;
+      const elapsed = (performance.now() - startMs) / 1000;
+      const pct = clamp(elapsed / dur, 0, 1);
+      renderFrame(octx, w, h, project, Math.min(elapsed, dur), null, false);
+      document.getElementById("expProgBar").style.width = (pct * 100) + "%";
+      document.getElementById("expStatusLbl").textContent = `Rendering ${Math.round(pct*100)}% (${fmtTime(elapsed)} / ${fmtTime(dur)})`;
+      if (elapsed < dur) setTimeout(step, 1000 / fps);
+      else recorder.stop();
+    };
+    step();
+  };
+
+  // Init
+  window.addEventListener("resize", layoutStage);
+  buildKeypad();
+  renderPinUI();
+  layoutStage();
+  renderAll();
+})();
+</script>
+</body>
+</html>
