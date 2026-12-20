@@ -1,0 +1,6 @@
+{
+  "name": "KineticLab",
+  "description": "Private offline 2D animation and video studio with PIN vault, multi-scene timeline, keyframes, camera motion, kinetic captions, JSON projects, and WebM export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

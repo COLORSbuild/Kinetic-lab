@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">KineticLab</string>
+    <string name="studio_tagline">Private 2D Animation &amp; Video Studio</string>
+    <string name="pin_create_title">Create Private PIN</string>
+    <string name="pin_confirm_title">Confirm Your PIN</string>
+    <string name="pin_unlock_title">Unlock Studio</string>
+    <string name="pin_subtitle_offline">Local-only encrypted hash • Zero cloud</string>
+    <string name="action_lock">Lock Studio</string>
+    <string name="action_export">Export Video</string>
+    <string name="action_projects">Projects</string>
+    <string name="action_settings">Studio Settings</string>
+    <string name="action_save_json">Export .JSON</string>
+    <string name="action_load_json">Import .JSON</string>
+    <string name="action_play">Play</string>
+    <string name="action_pause">Pause</string>
+</resources>
